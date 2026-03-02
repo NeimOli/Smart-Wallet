@@ -56,11 +56,17 @@ const LoginScreen = ({ navigation }) => {
       
       if (userSnapshot.empty) {
         Alert.alert('Error', 'No account found with this email. Please sign up first.');
+        // Refresh form state
+        setEmail('');
+        setPassword('');
+        setShowPassword(false);
         return;
       }
 
       // Email exists, proceed with Firebase Auth
+      console.log('LoginScreen: Attempting Firebase sign in with email:', email);
       await signInWithEmailAndPassword(auth, email, password);
+      console.log('LoginScreen: Firebase sign in successful');
       Alert.alert('Success', 'Welcome back!');
       // Navigation will be handled by Auth state listener
     } catch (error) {
@@ -71,6 +77,8 @@ const LoginScreen = ({ navigation }) => {
         Alert.alert('Error', 'No account found with this email. Please sign up first.');
       } else if (error.code === 'auth/wrong-password') {
         Alert.alert('Error', 'Incorrect password. Please try again.');
+      } else if (error.code === 'auth/invalid-credential') {
+        Alert.alert('Error', 'Email or password is incorrect. Please try again.');
       } else if (error.code === 'auth/invalid-email') {
         Alert.alert('Error', 'Invalid email address.');
       } else if (error.code === 'auth/user-disabled') {
@@ -80,6 +88,11 @@ const LoginScreen = ({ navigation }) => {
       } else {
         Alert.alert('Error', 'Email or password is incorrect. Please try again.');
       }
+      
+      // Refresh form state on any authentication error
+      setEmail('');
+      setPassword('');
+      setShowPassword(false);
     } finally {
       setLoading(false);
     }

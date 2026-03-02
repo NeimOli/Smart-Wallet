@@ -24,13 +24,17 @@ const auth = getAuth(app, {
 
 const db = getFirestore(app);
 
+console.log('Firebase Config: Firebase app initialized');
+console.log('Firebase Config: Auth initialized');
+console.log('Firebase Config: Firestore initialized');
+
 // Enable Firebase to always stay online
 enableNetwork(db)
   .then(() => {
-    console.log('Firebase Firestore is online');
+    console.log('Firebase Config: Firebase Firestore is online');
   })
   .catch((error) => {
-    console.error('Error enabling Firebase network:', error);
+    console.error('Firebase Config: Error enabling Firebase network:', error);
   });
 
 export { app, auth, db, enableNetwork };

@@ -260,10 +260,30 @@ const DashboardScreen = ({ navigation }) => {
 
   const handleLogout = async () => {
     try {
+      setLoading(true);
       await signOut(auth);
-      navigation.replace('Login');
+      
+      // Clear all local state
+      setUser(null);
+      setExpenses([]);
+      setDescription('');
+      setAmount('');
+      setCategory('Food');
+      setPaymentAmount('');
+      setPaymentNote('');
+      setShowPaymentModal(false);
+      
+      // Navigate to login screen with refresh
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Login' }],
+      });
+      
+      Alert.alert('Success', 'Logged out successfully!');
     } catch (error) {
       Alert.alert('Error', 'Failed to logout');
+    } finally {
+      setLoading(false);
     }
   };
 
