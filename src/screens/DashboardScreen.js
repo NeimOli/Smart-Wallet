@@ -3,11 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { signOut } from 'firebase/auth';
+import { auth, signOut } from 'firebase/auth';
 import {
   addDoc,
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   setDoc,
@@ -28,7 +29,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { auth, db } from '../firebase/config';
+import { db } from '../firebase/config';
 import notificationService from '../utils/notifications';
 
 const DashboardScreen = ({ navigation, route }) => {
@@ -62,6 +63,9 @@ const DashboardScreen = ({ navigation, route }) => {
   // Device synchronization states
   const [deviceId, setDeviceId] = useState(null);
   const [isFirstTimeDevice, setIsFirstTimeDevice] = useState(false);
+  
+  // Time-based greeting states
+  const [greeting, setGreeting] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [bankName, setBankName] = useState('');
   const [bankNumber, setBankNumber] = useState('');
@@ -112,10 +116,11 @@ const DashboardScreen = ({ navigation, route }) => {
   ];
   
   // Calculate spending analytics
-  const calculateAnalytics = () => {
-    console.log('Analytics: Calculating analytics with expenses:', expenses?.length || 0);
+  const calculateAnalytics = (expensesData = null) => {
+    const expensesToAnalyze = expensesData || expenses;
+    console.log('Analytics: Calculating analytics with expenses:', expensesToAnalyze?.length || 0);
     
-    if (!expenses || expenses.length === 0) {
+    if (!expensesToAnalyze || expensesToAnalyze.length === 0) {
       console.log('Analytics: No expenses data available');
       return {
         totalSpent: 0,
@@ -136,7 +141,7 @@ const DashboardScreen = ({ navigation, route }) => {
     let totalIncome = 0;
     let transactionCount = 0;
 
-    expenses.forEach(expense => {
+    expensesToAnalyze.forEach(expense => {
       const amount = parseFloat(expense.amount) || 0;
       const category = expense.category || 'Other';
       const type = expense.type || 'expense';
@@ -216,10 +221,20 @@ const DashboardScreen = ({ navigation, route }) => {
   // Refresh analytics function
   const refreshAnalytics = () => {
     console.log('DashboardScreen: Refreshing analytics...');
-    const analytics = calculateAnalytics();
+    const analytics = calculateAnalytics(expenses);
     setAnalyticsData(analytics);
     setSpendingByCategory(analytics.categoryBreakdown);
     console.log('DashboardScreen: Analytics refreshed:', analytics);
+  };
+
+  // Auto-refresh function for after task completion
+  const triggerAutoRefresh = () => {
+    console.log('DashboardScreen: Triggering auto-refresh after task completion');
+    setTimeout(() => {
+      loadExpenses();
+      refreshAnalytics();
+      console.log('DashboardScreen: Auto-refresh completed');
+    }, 1000); // Wait 1 second for data to sync
   };
 
   const categories = [
@@ -266,13 +281,34 @@ const DashboardScreen = ({ navigation, route }) => {
       // Check device synchronization for biometric login
       checkDeviceSync();
     } else {
-      // Regular Firebase login
-      loadUserProfile();
-      loadExpenses();
+      // Check Firebase authentication state
+      const unsubscribe = auth.onAuthStateChanged((user) => {
+        console.log('DashboardScreen: Auth state changed:', user);
+        if (user) {
+          console.log('DashboardScreen: User authenticated:', user.email);
+          setUser(user);
+          loadUserProfile();
+          loadExpenses();
+          checkDeviceSync();
+        } else {
+          console.log('DashboardScreen: User not authenticated');
+          setUser(null);
+          setUserProfile(null);
+        }
+      });
+
+      // Cleanup subscription on unmount
+      return () => unsubscribe();
     }
     
     // Load last spending alert date
     loadLastAlertDate();
+    
+    // Load budget from storage
+    loadBudgetFromStorage();
+    
+    // Update greeting based on current time
+    setGreeting(getTimeBasedGreeting());
   }, []);
 
   const loadUserProfile = async (biometricUser = null) => {
@@ -282,7 +318,7 @@ const DashboardScreen = ({ navigation, route }) => {
       const userId = biometricUser?.uid || auth.currentUser?.uid;
       
       if (!userEmail) {
-        console.error('DashboardScreen: No user email available for profile loading');
+        console.log('DashboardScreen: No user email available for profile loading');
         // Create a default profile if no email is available
         const defaultProfile = {
           firstName: biometricUser?.displayName?.split(' ')[0] || 'User',
@@ -494,7 +530,7 @@ const DashboardScreen = ({ navigation, route }) => {
       
       // Calculate and set analytics data
       console.log('DashboardScreen: About to calculate analytics with', expensesList.length, 'transactions');
-      const analytics = calculateAnalytics();
+      const analytics = calculateAnalytics(expensesList);
       console.log('DashboardScreen: Analytics calculated:', analytics);
       setAnalyticsData(analytics);
       setSpendingByCategory(analytics.categoryBreakdown);
@@ -653,6 +689,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }, 2000);
       await loadExpenses();
       refreshAnalytics(); // Refresh analytics after adding payment
+      triggerAutoRefresh();
     } catch (error) {
       console.error('Error processing payment:', error);
       Alert.alert('Error', 'Payment failed');
@@ -719,6 +756,43 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
+  // Save budget to AsyncStorage
+  const saveBudgetToStorage = async (budget) => {
+    try {
+      await AsyncStorage.setItem('monthlyBudget', budget.toString());
+    } catch (error) {
+      console.log('Error saving budget:', error);
+    }
+  };
+
+  // Load budget from AsyncStorage
+  const loadBudgetFromStorage = async () => {
+    try {
+      const storedBudget = await AsyncStorage.getItem('monthlyBudget');
+      if (storedBudget) {
+        setMonthlyBudget(parseFloat(storedBudget));
+      }
+    } catch (error) {
+      console.log('Error loading budget:', error);
+    }
+  };
+
+  // Function to determine time-based greeting
+  const getTimeBasedGreeting = () => {
+    const now = new Date();
+    const hour = now.getHours();
+    
+    if (hour >= 5 && hour < 12) {
+      return 'Good Morning';
+    } else if (hour >= 12 && hour < 17) {
+      return 'Good Afternoon';
+    } else if (hour >= 17 && hour < 21) {
+      return 'Good Evening';
+    } else {
+      return 'Good Night';
+    }
+  };
+
   // Function to generate unique device ID
   const generateDeviceId = () => {
     const timestamp = Date.now().toString();
@@ -729,8 +803,12 @@ const DashboardScreen = ({ navigation, route }) => {
   // Function to check device synchronization
   const checkDeviceSync = async () => {
     try {
-      const userId = userProfile?.uid || auth.currentUser?.uid;
-      if (!userId) return;
+      const userId = userProfile?.uid || (auth?.currentUser?.uid);
+      
+      if (!userId) {
+        console.log('DashboardScreen: No user ID available for device sync');
+        return;
+      }
 
       // Get or generate device ID
       let currentDeviceId = await AsyncStorage.getItem('deviceId');
@@ -906,6 +984,9 @@ const DashboardScreen = ({ navigation, route }) => {
       // Check 2-week spending after transaction
       await checkTwoWeekSpending();
       
+      // Trigger auto-refresh after task completion
+      triggerAutoRefresh();
+      
       Alert.alert('Success', `रू${sendAmount} sent successfully to ${sendRecipient}`);
     } catch (error) {
       console.error('Error sending money:', error);
@@ -1038,7 +1119,7 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View>
-              <Text style={styles.greeting}>Good morning,</Text>
+              <Text style={styles.greeting}>{greeting},</Text>
               <Text style={styles.userName}>{userProfile?.firstName || 'User'}</Text>
             </View>
             <TouchableOpacity style={styles.profileButton} onPress={() => setShowProfileModal(true)}>
@@ -1833,7 +1914,11 @@ const DashboardScreen = ({ navigation, route }) => {
                     <TextInput
                       style={styles.budgetInput}
                       value={monthlyBudget.toString()}
-                      onChangeText={(text) => setMonthlyBudget(parseFloat(text) || 0)}
+                      onChangeText={(text) => {
+                        const newBudget = parseFloat(text) || 0;
+                        setMonthlyBudget(newBudget);
+                        saveBudgetToStorage(newBudget);
+                      }}
                       keyboardType="numeric"
                       placeholder="Enter amount"
                     />
