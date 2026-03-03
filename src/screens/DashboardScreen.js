@@ -38,6 +38,21 @@ const DashboardScreen = ({ navigation, route }) => {
   const [paymentMethod, setPaymentMethod] = useState('eSewa');
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  
+  // Send money states
+  const [sendAmount, setSendAmount] = useState('');
+  const [sendRecipient, setSendRecipient] = useState('');
+  const [sendNote, setSendNote] = useState('');
+  const [sendMethod, setSendMethod] = useState('eSewa');
+  const [sendProcessing, setSendProcessing] = useState(false);
+  const [sendSuccess, setSendSuccess] = useState(false);
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm
+  const [amountDisplay, setAmountDisplay] = useState('0'); // For dial pad display
+  const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
+  const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
+  const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [bankName, setBankName] = useState('');
   const [bankNumber, setBankNumber] = useState('');
@@ -56,6 +71,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [isBiometricLogin, setIsBiometricLogin] = useState(false);
   const [showScannerModal, setShowScannerModal] = useState(false);
+  const [showSendMoneyModal, setShowSendMoneyModal] = useState(false);
   const [cameraPermission, setCameraPermission] = useState(null);
   const [scannedData, setScannedData] = useState(null);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
@@ -88,7 +104,10 @@ const DashboardScreen = ({ navigation, route }) => {
   
   // Calculate spending analytics
   const calculateAnalytics = () => {
+    console.log('Analytics: Calculating analytics with expenses:', expenses?.length || 0);
+    
     if (!expenses || expenses.length === 0) {
+      console.log('Analytics: No expenses data available');
       return {
         totalSpent: 0,
         totalIncome: 0,
@@ -111,19 +130,24 @@ const DashboardScreen = ({ navigation, route }) => {
     expenses.forEach(expense => {
       const amount = parseFloat(expense.amount) || 0;
       const category = expense.category || 'Other';
+      const type = expense.type || 'expense';
+      
+      console.log(`Analytics: Processing transaction - Type: ${type}, Category: ${category}, Amount: ${amount}`);
       
       if (!categoryTotals[category]) {
         categoryTotals[category] = { spent: 0, count: 0, income: 0 };
       }
       
-      if (expense.type === 'expense') {
+      if (type === 'expense') {
         categoryTotals[category].spent += amount;
         categoryTotals[category].count++;
         totalSpent += amount;
-      } else if (expense.type === 'income') {
+        console.log(`Analytics: Added expense - Category: ${category}, Amount: ${amount}, Total Spent: ${totalSpent}`);
+      } else if (type === 'income') {
         categoryTotals[category].income += amount;
         categoryTotals[category].count++;
         totalIncome += amount;
+        console.log(`Analytics: Added income - Category: ${category}, Amount: ${amount}, Total Income: ${totalIncome}`);
       }
       
       transactionCount++;
@@ -131,6 +155,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
     // Calculate budget utilization
     const budgetUtilization = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
+    console.log(`Analytics: Budget utilization - Total Spent: ${totalSpent}, Budget: ${monthlyBudget}, Utilization: ${budgetUtilization.toFixed(2)}%`);
 
     // Calculate average daily spending (last 30 days)
     const thirtyDaysAgo = new Date();
@@ -144,6 +169,7 @@ const DashboardScreen = ({ navigation, route }) => {
     const averageDailySpending = recentExpenses.length > 0 
       ? recentExpenses.reduce((sum, expense) => sum + parseFloat(expense.amount || 0), 0) / 30 
       : 0;
+    console.log(`Analytics: Average daily spending - Recent expenses: ${recentExpenses.length}, Average: ${averageDailySpending.toFixed(2)}`);
 
     // Get top spending categories
     const topCategories = Object.entries(categoryTotals)
@@ -156,11 +182,13 @@ const DashboardScreen = ({ navigation, route }) => {
         percentage: totalSpent > 0 ? (data.spent / totalSpent) * 100 : 0,
         count: data.count
       }));
+    console.log(`Analytics: Top categories -`, topCategories);
 
     // Determine spending trend
     const spendingTrend = transactionCount > 1 ? 'increasing' : 'stable';
+    console.log(`Analytics: Spending trend - ${spendingTrend}, Transaction count: ${transactionCount}`);
 
-    return {
+    const analyticsData = {
       totalSpent,
       totalIncome,
       netBalance: totalIncome - totalSpent,
@@ -171,6 +199,18 @@ const DashboardScreen = ({ navigation, route }) => {
       averageDailySpending,
       transactionCount
     };
+
+    console.log('Analytics: Final analytics data:', analyticsData);
+    return analyticsData;
+  };
+
+  // Refresh analytics function
+  const refreshAnalytics = () => {
+    console.log('DashboardScreen: Refreshing analytics...');
+    const analytics = calculateAnalytics();
+    setAnalyticsData(analytics);
+    setSpendingByCategory(analytics.categoryBreakdown);
+    console.log('DashboardScreen: Analytics refreshed:', analytics);
   };
 
   const categories = [
@@ -181,6 +221,21 @@ const DashboardScreen = ({ navigation, route }) => {
     { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
     { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
     { id: 'Other', name: '📦 Other', color: '#B8B8B8' }
+  ];
+
+  const purposeCategories = [
+    { id: 'gift', name: '🎁 Gift', emoji: '🎁' },
+    { id: 'food', name: '🍽️ Food & Dining', emoji: '🍽️' },
+    { id: 'shopping', name: '🛍️ Shopping', emoji: '🛍️' },
+    { id: 'transport', name: '🚗 Transportation', emoji: '🚗' },
+    { id: 'bills', name: '📄 Bills & Utilities', emoji: '📄' },
+    { id: 'health', name: '🏥 Healthcare', emoji: '🏥' },
+    { id: 'education', name: '📚 Education', emoji: '📚' },
+    { id: 'entertainment', name: '🎬 Entertainment', emoji: '🎬' },
+    { id: 'personal', name: '👤 Personal', emoji: '👤' },
+    { id: 'business', name: '💼 Business', emoji: '💼' },
+    { id: 'emergency', name: '🚨 Emergency', emoji: '🚨' },
+    { id: 'other', name: '📦 Other', emoji: '📦' }
   ];
 
   const paymentMethods = [
@@ -423,12 +478,15 @@ const DashboardScreen = ({ navigation, route }) => {
       expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
       
       // Calculate and set analytics data
+      console.log('DashboardScreen: About to calculate analytics with', expensesList.length, 'transactions');
       const analytics = calculateAnalytics();
+      console.log('DashboardScreen: Analytics calculated:', analytics);
       setAnalyticsData(analytics);
       setSpendingByCategory(analytics.categoryBreakdown);
       
       // Check budget alerts
       if (analytics.budgetUtilization > 80) {
+        console.log('DashboardScreen: Budget alert triggered - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
         if (budgetAlerts) {
           Alert.alert(
             'Budget Alert',
@@ -439,6 +497,8 @@ const DashboardScreen = ({ navigation, route }) => {
             ]
           );
         }
+      } else {
+        console.log('DashboardScreen: No budget alert - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
       }
       
       setExpenses(expensesList);
@@ -501,6 +561,7 @@ const DashboardScreen = ({ navigation, route }) => {
       setShowExpenseModal(false);
       
       await loadExpenses();
+      refreshAnalytics(); // Refresh analytics after adding expense
       Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
       console.error('Error adding expense:', error);
@@ -564,20 +625,131 @@ const DashboardScreen = ({ navigation, route }) => {
         setPaymentSuccess(false);
         setShowPaymentModal(false);
         setPaymentAmount('');
+        setPaymentNote('');
         setPhoneNumber('');
         setBankName('');
         setBankNumber('');
         setAccountName('');
-        setPaymentNote('');
         setPaymentMethod('eSewa');
       }, 2000);
-
       await loadExpenses();
+      refreshAnalytics(); // Refresh analytics after adding payment
     } catch (error) {
       console.error('Error processing payment:', error);
       Alert.alert('Error', 'Payment failed');
     } finally {
       setPaymentProcessing(false);
+    }
+  };
+
+  // Send money step navigation
+  const handleSendMoneyStep1 = () => {
+    if (!recipientPhone || recipientPhone.length < 10) {
+      Alert.alert('Error', 'Please enter a valid phone number');
+      return;
+    }
+    setSendStep(2);
+  };
+
+  const handleSendMoneyStep2 = () => {
+    if (!sendAmount || parseFloat(sendAmount) <= 0) {
+      Alert.alert('Error', 'Please enter a valid amount');
+      return;
+    }
+    setSendStep(3);
+  };
+
+  const handleSendMoneyStep3 = () => {
+    if (!sendPurpose) {
+      Alert.alert('Error', 'Please enter purpose');
+      return;
+    }
+    setSendStep(4);
+  };
+
+  const handleSendMoneyBack = () => {
+    if (sendStep > 1) {
+      setSendStep(sendStep - 1);
+    }
+  };
+
+  // Dial pad functions
+  const handleDialPadPress = (value) => {
+    if (value === 'clear') {
+      setAmountDisplay('0');
+      setSendAmount('');
+    } else if (value === 'delete') {
+      if (amountDisplay.length > 1) {
+        const newDisplay = amountDisplay.slice(0, -1);
+        setAmountDisplay(newDisplay === '' ? '0' : newDisplay);
+        setSendAmount(newDisplay === '' ? '' : newDisplay);
+      } else {
+        setAmountDisplay('0');
+        setSendAmount('');
+      }
+    } else {
+      // Add digit
+      const currentValue = amountDisplay === '0' ? '' : amountDisplay;
+      const newValue = currentValue + value;
+      
+      // Limit to reasonable amount (max 6 digits for NPR)
+      if (newValue.length <= 6) {
+        setAmountDisplay(newValue);
+        setSendAmount(newValue);
+      }
+    }
+  };
+
+  const handleSendMoney = async () => {
+    try {
+      setSendProcessing(true);
+
+      // Create transaction record for sent money
+      const sendDescription = `Money sent via Smart Wallet to ${sendRecipient} - Phone: ${recipientPhone}`;
+
+      await addDoc(collection(db, 'transactions'), {
+        userId: userProfile?.uid || auth.currentUser?.uid,
+        description: sendDescription,
+        amount: parseFloat(sendAmount),
+        type: 'expense',
+        category: 'Transfer',
+        paymentMethod: 'Smart Wallet',
+        date: new Date().toISOString(),
+        recipient: sendRecipient,
+        recipientPhone: recipientPhone,
+        purpose: sendPurpose,
+        remarks: sendRemarks,
+        createdAt: new Date()
+      });
+
+      // Show success notification
+      notificationService.showTransactionNotification('debit', parseFloat(sendAmount), sendDescription);
+
+      setSendSuccess(true);
+      setTimeout(() => {
+        setSendSuccess(false);
+        setShowSendMoneyModal(false);
+        // Reset all states
+        setSendStep(1);
+        setSendAmount('');
+        setSendRecipient('');
+        setSendNote('');
+        setRecipientPhone('');
+        setRecipientName('');
+        setAmountDisplay('0');
+        setSendPurpose('');
+        setSendRemarks('');
+        setShowPurposeDropdown(false);
+      }, 2000);
+      
+      await loadExpenses();
+      refreshAnalytics();
+      Alert.alert('Success', `रू${sendAmount} sent successfully to ${sendRecipient}`);
+    } catch (error) {
+      console.error('Error sending money:', error);
+      Alert.alert('Error', 'Failed to send money. Please try again.');
+    } finally {
+      setSendProcessing(false);
     }
   };
 
@@ -738,30 +910,26 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.quickActionsSection}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.quickActionsGrid}>
-            <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowExpenseModal(true)}>
-              <View style={[styles.quickActionIcon, { backgroundColor: '#FF6B6B' }]}>
-                <Ionicons name="remove-outline" size={24} color="#fff" />
-              </View>
-              <Text style={styles.quickActionText}>Add Expense</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowPaymentModal(true)}>
-              <View style={[styles.quickActionIcon, { backgroundColor: '#4ECDC4' }]}>
-                <Ionicons name="add-outline" size={24} color="#fff" />
-              </View>
-              <Text style={styles.quickActionText}>Add Money</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionCard} onPress={handleScanPay}>
-              <View style={[styles.quickActionIcon, { backgroundColor: '#10B981' }]}>
-                <Ionicons name="qr-code-outline" size={24} color="#fff" />
-              </View>
-              <Text style={styles.quickActionText}>Scan & Pay</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionCard}>
-              <View style={[styles.quickActionIcon, { backgroundColor: '#8B5CF6' }]}>
-                <Ionicons name="bar-chart-outline" size={24} color="#fff" />
-              </View>
-              <Text style={styles.quickActionText}>Analytics</Text>
-            </TouchableOpacity>
+            <View style={styles.quickActionsRow}>
+              <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowExpenseModal(true)}>
+                <View style={[styles.quickActionIcon, { backgroundColor: '#FF6B6B' }]}>
+                  <Ionicons name="remove-outline" size={24} color="#fff" />
+                </View>
+                <Text style={styles.quickActionText}>Add Expense</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowPaymentModal(true)}>
+                <View style={[styles.quickActionIcon, { backgroundColor: '#4ECDC4' }]}>
+                  <Ionicons name="add-outline" size={24} color="#fff" />
+                </View>
+                <Text style={styles.quickActionText}>Add Money</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowSendMoneyModal(true)}>
+                <View style={[styles.quickActionIcon, { backgroundColor: '#F59E0B' }]}>
+                  <Ionicons name="send-outline" size={24} color="#fff" />
+                </View>
+                <Text style={styles.quickActionText}>Send Money</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -784,22 +952,42 @@ const DashboardScreen = ({ navigation, route }) => {
               <Text style={styles.emptyStateSubtext}>Add your first expense to get started</Text>
             </View>
           ) : (
-            expenses.slice(0, 5).map((expense, index) => (
-              <View key={expense.id} style={styles.transactionItem}>
-                <View style={styles.transactionLeft}>
-                  <View style={[styles.transactionIcon, { backgroundColor: categories.find(c => c.id === expense.category)?.color + '20' }]}>
-                    <Text style={styles.transactionIconText}>
-                      {categories.find(c => c.id === expense.category)?.name?.split(' ')[0]}
-                    </Text>
+            <View style={styles.transactionsList}>
+              {expenses.slice(0, 5).map((expense, index) => {
+                const category = categories.find(cat => cat.id === expense.category);
+                return (
+                  <View key={expense.id} style={styles.transactionItem}>
+                    <View style={styles.transactionLeft}>
+                      <View style={[
+                        styles.transactionIcon,
+                        { backgroundColor: (category?.color || '#B8B8B8') + '20' }
+                      ]}>
+                        <Text style={styles.transactionIconText}>
+                          {category?.name?.split(' ')[0] || '📦'}
+                        </Text>
+                      </View>
+                      <View style={styles.transactionDetails}>
+                        <Text style={styles.transactionDescription}>{expense.description}</Text>
+                        <Text style={styles.transactionDate}>
+                          {new Date(expense.date).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric'
+                          })}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.transactionRight}>
+                      <Text style={[
+                        styles.transactionAmount,
+                        expense.type === 'income' ? styles.incomeAmount : styles.expenseAmount
+                      ]}>
+                        {expense.type === 'income' ? '+' : '-'}रू{parseFloat(expense.amount).toFixed(2)}
+                      </Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={styles.transactionDescription}>{expense.description}</Text>
-                    <Text style={styles.transactionDate}>{new Date(expense.date).toLocaleDateString()}</Text>
-                  </View>
-                </View>
-                <Text style={styles.transactionAmount}>-रू{expense.amount.toFixed(2)}</Text>
-              </View>
-            ))
+                );
+              })}
+            </View>
           )}
         </View>
 
@@ -816,6 +1004,22 @@ const DashboardScreen = ({ navigation, route }) => {
           </View>
         </View>
       </ScrollView>
+
+      {/* FOOTER ACTIONS */}
+      <View style={styles.footerActions}>
+        <TouchableOpacity style={styles.footerActionButton} onPress={handleScanPay}>
+          <View style={[styles.footerActionIcon, { backgroundColor: '#10B981' }]}>
+            <Ionicons name="qr-code-outline" size={20} color="#fff" />
+          </View>
+          <Text style={styles.footerActionText}>Scan & Pay</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.footerActionButton} onPress={() => setShowAnalyticsModal(true)}>
+          <View style={[styles.footerActionIcon, { backgroundColor: '#8B5CF6' }]}>
+            <Ionicons name="bar-chart-outline" size={20} color="#fff" />
+          </View>
+          <Text style={styles.footerActionText}>Analytics</Text>
+        </TouchableOpacity>
+      </View>
 
       {/* ADD EXPENSE MODAL */}
       <Modal
@@ -1320,6 +1524,465 @@ const DashboardScreen = ({ navigation, route }) => {
           </ScrollView>
         </View>
       </Modal>
+
+      {/* ANALYTICS MODAL */}
+      <Modal
+        visible={showAnalyticsModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowAnalyticsModal(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Financial Analytics</Text>
+            <TouchableOpacity onPress={() => setShowAnalyticsModal(false)}>
+              <Ionicons name="close" size={24} color="#666" />
+            </TouchableOpacity>
+          </View>
+          
+          <ScrollView style={styles.modalContent}>
+            {analyticsData ? (
+              <>
+                {/* Summary Cards */}
+                <View style={styles.analyticsSummary}>
+                  <View style={styles.analyticsCard}>
+                    <Text style={styles.analyticsLabel}>Total Income</Text>
+                    <Text style={styles.analyticsValuePositive}>रू{analyticsData.totalIncome.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.analyticsCard}>
+                    <Text style={styles.analyticsLabel}>Total Expenses</Text>
+                    <Text style={styles.analyticsValueNegative}>रू{analyticsData.totalSpent.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.analyticsCard}>
+                    <Text style={styles.analyticsLabel}>Net Balance</Text>
+                    <Text style={[
+                      styles.analyticsValue,
+                      analyticsData.netBalance >= 0 ? styles.analyticsValuePositive : styles.analyticsValueNegative
+                    ]}>
+                      रू{analyticsData.netBalance.toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Budget Utilization */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>Budget Utilization</Text>
+                  <View style={styles.budgetContainer}>
+                    <View style={styles.budgetBar}>
+                      <View 
+                        style={[
+                          styles.budgetFill, 
+                          { 
+                            width: `${Math.min(analyticsData.budgetUtilization, 100)}%`,
+                            backgroundColor: analyticsData.budgetUtilization > 80 ? '#EF4444' : 
+                                             analyticsData.budgetUtilization > 60 ? '#F59E0B' : '#10B981'
+                          }
+                        ]} 
+                      />
+                    </View>
+                    <Text style={styles.budgetText}>
+                      {analyticsData.budgetUtilization.toFixed(1)}% of रू{monthlyBudget.toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Top Categories */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>Top Spending Categories</Text>
+                  {analyticsData.topCategories.length > 0 ? (
+                    analyticsData.topCategories.map((category, index) => (
+                      <View key={category.category} style={styles.categoryItem}>
+                        <View style={styles.categoryInfo}>
+                          <Text style={styles.categoryName}>
+                            {categories.find(c => c.id === category.category)?.name || category.category}
+                          </Text>
+                          <Text style={styles.categoryCount}>{category.count} transactions</Text>
+                        </View>
+                        <View style={styles.categoryAmount}>
+                          <Text style={styles.categoryValue}>रू{category.amount.toFixed(2)}</Text>
+                          <Text style={styles.categoryPercentage}>{category.percentage.toFixed(1)}%</Text>
+                        </View>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.noDataText}>No spending data available</Text>
+                  )}
+                </View>
+
+                {/* Spending Insights */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>Spending Insights</Text>
+                  <View style={styles.insightItem}>
+                    <Text style={styles.insightLabel}>Average Daily Spending</Text>
+                    <Text style={styles.insightValue}>रू{analyticsData.averageDailySpending.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.insightItem}>
+                    <Text style={styles.insightLabel}>Total Transactions</Text>
+                    <Text style={styles.insightValue}>{analyticsData.transactionCount}</Text>
+                  </View>
+                  <View style={styles.insightItem}>
+                    <Text style={styles.insightLabel}>Spending Trend</Text>
+                    <Text style={[
+                      styles.insightValue,
+                      analyticsData.spendingTrend === 'increasing' ? styles.trendIncreasing : styles.trendStable
+                    ]}>
+                      {analyticsData.spendingTrend === 'increasing' ? '📈 Increasing' : '📊 Stable'}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Budget Settings */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>Budget Settings</Text>
+                  <View style={styles.budgetSettings}>
+                    <Text style={styles.budgetLabel}>Monthly Budget</Text>
+                    <TextInput
+                      style={styles.budgetInput}
+                      value={monthlyBudget.toString()}
+                      onChangeText={(text) => setMonthlyBudget(parseFloat(text) || 0)}
+                      keyboardType="numeric"
+                      placeholder="Enter amount"
+                    />
+                    <TouchableOpacity 
+                      style={styles.budgetAlertToggle}
+                      onPress={() => setBudgetAlerts(!budgetAlerts)}
+                    >
+                      <Ionicons 
+                        name={budgetAlerts ? 'notifications' : 'notifications-off'} 
+                        size={20} 
+                        color={budgetAlerts ? '#10B981' : '#6B7280'} 
+                      />
+                      <Text style={styles.budgetAlertText}>
+                        {budgetAlerts ? 'Alerts Enabled' : 'Alerts Disabled'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={styles.noAnalytics}>
+                <Ionicons name="bar-chart-outline" size={48} color="#E5E7EB" />
+                <Text style={styles.noAnalyticsText}>No analytics data available</Text>
+                <Text style={styles.noAnalyticsSubtext}>Start adding transactions to see your financial insights</Text>
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* SEND MONEY MODAL */}
+      <Modal
+        visible={showSendMoneyModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowSendMoneyModal(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Send Money</Text>
+            <TouchableOpacity onPress={() => {
+              setShowSendMoneyModal(false);
+              setSendStep(1);
+              setSendAmount('');
+              setSendRecipient('');
+              setSendNote('');
+              setRecipientPhone('');
+              setRecipientName('');
+              setAmountDisplay('0');
+              setSendPurpose('');
+              setSendRemarks('');
+              setShowPurposeDropdown(false);
+            }}>
+              <Ionicons name="close" size={24} color="#666" />
+            </TouchableOpacity>
+          </View>
+          
+          {sendSuccess ? (
+            <View style={styles.successContainer}>
+              <Ionicons name="checkmark-circle" size={80} color="#10B981" />
+              <Text style={styles.successTitle}>Money Sent!</Text>
+              <Text style={styles.successMessage}>रू{sendAmount} sent to {sendRecipient}</Text>
+            </View>
+          ) : (
+            <ScrollView style={styles.modalContent}>
+              {/* Step 1: Phone Number */}
+              {sendStep === 1 && (
+                <View style={styles.sendStepContainer}>
+                  <View style={styles.stepIndicator}>
+                    <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                  </View>
+                  <Text style={styles.stepTitle}>Enter Phone Number</Text>
+                  <Text style={styles.stepSubtitle}>Send money via Smart Wallet</Text>
+                  
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Recipient Phone Number</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={recipientPhone}
+                      onChangeText={setRecipientPhone}
+                      placeholder="Enter 10-digit phone number"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.sendButton}
+                    onPress={handleSendMoneyStep1}
+                  >
+                    <Text style={styles.sendButtonText}>Proceed</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Step 2: Amount */}
+              {sendStep === 2 && (
+                <View style={styles.sendStepContainer}>
+                  <View style={styles.stepIndicator}>
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                  </View>
+                  <Text style={styles.stepTitle}>Enter Amount</Text>
+                  <Text style={styles.stepSubtitle}>How much to send?</Text>
+                  
+                  <View style={styles.amountDisplayContainer}>
+                    <Text style={styles.currencySymbol}>रू</Text>
+                    <Text style={styles.amountDisplay}>{amountDisplay}</Text>
+                  </View>
+
+                  {/* Dial Pad */}
+                  <View style={styles.dialPadContainer}>
+                    <View style={styles.dialPadRow}>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('1')}>
+                        <Text style={styles.dialButtonText}>1</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('2')}>
+                        <Text style={styles.dialButtonText}>2</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('3')}>
+                        <Text style={styles.dialButtonText}>3</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.dialPadRow}>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('4')}>
+                        <Text style={styles.dialButtonText}>4</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('5')}>
+                        <Text style={styles.dialButtonText}>5</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('6')}>
+                        <Text style={styles.dialButtonText}>6</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.dialPadRow}>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('7')}>
+                        <Text style={styles.dialButtonText}>7</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('8')}>
+                        <Text style={styles.dialButtonText}>8</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('9')}>
+                        <Text style={styles.dialButtonText}>9</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.dialPadRow}>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('clear')}>
+                        <Text style={styles.dialButtonText}>C</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('0')}>
+                        <Text style={styles.dialButtonText}>0</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.dialButton} onPress={() => handleDialPadPress('delete')}>
+                        <Ionicons name="backspace" size={20} color="#667eea" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.sendButtonContainer}>
+                    <TouchableOpacity
+                      style={styles.sendButtonSecondary}
+                      onPress={handleSendMoneyBack}
+                    >
+                      <Text style={styles.sendButtonTextSecondary}>Back</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.sendButton}
+                      onPress={handleSendMoneyStep2}
+                    >
+                      <Text style={styles.sendButtonText}>Continue</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {/* Step 3: Purpose */}
+              {sendStep === 3 && (
+                <View style={styles.sendStepContainer}>
+                  <View style={styles.stepIndicator}>
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
+                  </View>
+                  <Text style={styles.stepTitle}>Enter Purpose</Text>
+                  <Text style={styles.stepSubtitle}>What's this payment for?</Text>
+                  
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Purpose</Text>
+                    <TouchableOpacity 
+                      style={styles.purposeDropdown}
+                      onPress={() => setShowPurposeDropdown(!showPurposeDropdown)}
+                    >
+                      <Text style={styles.purposeDropdownText}>
+                        {purposeCategories.find(cat => cat.id === sendPurpose)?.name || 'Select purpose'}
+                      </Text>
+                      <Ionicons 
+                        name={showPurposeDropdown ? 'chevron-up' : 'chevron-down'} 
+                        size={20} 
+                        color="#667eea" 
+                      />
+                    </TouchableOpacity>
+                    
+                    {showPurposeDropdown && (
+                      <View style={styles.purposeDropdownList}>
+                        {purposeCategories.map((category) => (
+                          <TouchableOpacity
+                            key={category.id}
+                            style={[
+                              styles.purposeDropdownItem,
+                              sendPurpose === category.id && styles.purposeDropdownItemSelected
+                            ]}
+                            onPress={() => {
+                              setSendPurpose(category.id);
+                              setShowPurposeDropdown(false);
+                            }}
+                          >
+                            <Text style={styles.purposeDropdownItemText}>
+                              {category.emoji} {category.name}
+                            </Text>
+                            {sendPurpose === category.id && (
+                              <Ionicons 
+                                name="checkmark" 
+                                size={18} 
+                                color="#667eea" 
+                                style={{ marginLeft: 8 }}
+                              />
+                            )}
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.inputLabel}>Remarks (Optional)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={sendRemarks}
+                      onChangeText={setSendRemarks}
+                      placeholder="Add any additional remarks"
+                      maxLength={50}
+                    />
+                  </View>
+
+                  <View style={styles.sendButtonContainer}>
+                    <TouchableOpacity
+                      style={styles.sendButtonSecondary}
+                      onPress={handleSendMoneyBack}
+                    >
+                      <Text style={styles.sendButtonTextSecondary}>Back</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.sendButton}
+                      onPress={handleSendMoneyStep3}
+                    >
+                      <Text style={styles.sendButtonText}>Continue</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {/* Step 4: Confirm */}
+              {sendStep === 4 && (
+                <View style={styles.sendStepContainer}>
+                  <View style={styles.stepIndicator}>
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepActive]} />
+                  </View>
+                  <Text style={styles.stepTitle}>Confirm Transfer</Text>
+                  <Text style={styles.stepSubtitle}>Review details before sending</Text>
+                  
+                  <View style={styles.confirmCard}>
+                    <View style={styles.confirmRow}>
+                      <Text style={styles.confirmLabel}>Recipient</Text>
+                      <Text style={styles.confirmValue}>{sendRecipient}</Text>
+                    </View>
+                    <View style={styles.confirmRow}>
+                      <Text style={styles.confirmLabel}>Phone</Text>
+                      <Text style={styles.confirmValue}>{recipientPhone}</Text>
+                    </View>
+                    <View style={styles.confirmRow}>
+                      <Text style={styles.confirmLabel}>Amount</Text>
+                      <Text style={styles.confirmValueAmount}>रू{sendAmount}</Text>
+                    </View>
+                    <View style={styles.confirmRow}>
+                      <Text style={styles.confirmLabel}>Purpose</Text>
+                      <Text style={styles.confirmValue}>
+                        {purposeCategories.find(cat => cat.id === sendPurpose)?.name || 'N/A'}
+                      </Text>
+                    </View>
+                    {sendRemarks && (
+                      <View style={[styles.confirmRow, styles.confirmRowLast]}>
+                        <Text style={styles.confirmLabel}>Remarks</Text>
+                        <Text style={styles.confirmValue}>{sendRemarks}</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.sendButtonContainer}>
+                    <TouchableOpacity
+                      style={styles.sendButtonSecondary}
+                      onPress={handleSendMoneyBack}
+                    >
+                      <Text style={styles.sendButtonTextSecondary}>Back</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.sendButton}
+                      onPress={handleSendMoney}
+                      disabled={sendProcessing}
+                    >
+                      {sendProcessing ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <Text style={styles.sendButtonText}>Send Money</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -1457,6 +2120,10 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   quickActionsGrid: {
+    flexDirection: 'column',
+    gap: 15,
+  },
+  quickActionsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 15,
@@ -1464,7 +2131,7 @@ const styles = StyleSheet.create({
   quickActionCard: {
     flex: 1,
     backgroundColor: '#fff',
-    padding: 20,
+    padding: 16,
     borderRadius: 16,
     alignItems: 'center',
     shadowColor: '#667eea',
@@ -1474,6 +2141,14 @@ const styles = StyleSheet.create({
     elevation: 4,
     borderWidth: 1,
     borderColor: '#F0F4FF',
+    minHeight: 90,
+  },
+  quickActionCardPlaceholder: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   quickActionIcon: {
     width: 50,
@@ -1485,11 +2160,12 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   quickActionText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#667eea', // Purple accent
     fontFamily: 'System',
     textAlign: 'center',
+    marginTop: 2,
   },
   
   // Transactions
@@ -2144,6 +2820,505 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     fontStyle: 'italic',
     textAlign: 'right',
+  },
+  
+  // Analytics Styles
+  analyticsSummary: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 20,
+    gap: 12,
+  },
+  analyticsCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  analyticsLabel: {
+    fontSize: 12,
+    color: '#64748B',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  analyticsValue: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  analyticsValuePositive: {
+    color: '#10B981',
+  },
+  analyticsValueNegative: {
+    color: '#EF4444',
+  },
+  analyticsSection: {
+    marginBottom: 24,
+  },
+  analyticsSectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: 16,
+  },
+  budgetContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  budgetBar: {
+    height: 8,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 4,
+    marginBottom: 8,
+  },
+  budgetFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  budgetText: {
+    fontSize: 14,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  categoryItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  categoryInfo: {
+    flex: 1,
+  },
+  categoryName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: 4,
+  },
+  categoryCount: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  categoryAmount: {
+    alignItems: 'flex-end',
+  },
+  categoryValue: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1F2937',
+    marginBottom: 2,
+  },
+  categoryPercentage: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  insightItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  insightLabel: {
+    fontSize: 14,
+    color: '#64748B',
+  },
+  insightValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  trendIncreasing: {
+    color: '#10B981',
+  },
+  trendStable: {
+    color: '#64748B',
+  },
+  budgetSettings: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  budgetLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: 12,
+  },
+  budgetInput: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginBottom: 12,
+  },
+  budgetAlertToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+  },
+  budgetAlertText: {
+    fontSize: 14,
+    color: '#64748B',
+    marginLeft: 8,
+  },
+  noAnalytics: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  noAnalyticsText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  noAnalyticsSubtext: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    marginTop: 8,
+    textAlign: 'center',
+    paddingHorizontal: 40,
+  },
+  noDataText: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  
+  // Send Money Styles
+  successContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  successTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#10B981',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  successMessage: {
+    fontSize: 16,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  sendButton: {
+    backgroundColor: '#F59E0B',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 20,
+    marginBottom: 40,
+  },
+  sendButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  paymentMethodContainer: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  paymentMethodOption: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+  },
+  paymentMethodSelected: {
+    backgroundColor: '#F59E0B',
+    borderColor: '#F59E0B',
+  },
+  paymentMethodText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  paymentMethodTextSelected: {
+    color: '#fff',
+  },
+  
+  // Footer Actions
+  footerActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: '#fff',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#F0F4FF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  footerActionButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+  },
+  footerActionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  footerActionText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  
+  // Multi-step Send Money Styles
+  sendStepContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  stepIndicator: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 30,
+  },
+  stepDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#E5E7EB',
+  },
+  stepActive: {
+    backgroundColor: '#F59E0B',
+  },
+  stepCompleted: {
+    backgroundColor: '#10B981',
+  },
+  stepLine: {
+    width: 30,
+    height: 2,
+    backgroundColor: '#E5E7EB',
+    marginHorizontal: 4,
+  },
+  stepLineCompleted: {
+    backgroundColor: '#10B981',
+  },
+  stepTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#1F2937',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  stepSubtitle: {
+    fontSize: 16,
+    color: '#64748B',
+    textAlign: 'center',
+    marginBottom: 40,
+  },
+  sendButtonRow: {
+    flexDirection: 'row',
+    marginTop: 20,
+  },
+  sendButtonSecondary: {
+    backgroundColor: '#F3F4F6',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    flex: 0,
+    minWidth: 80,
+  },
+  sendButtonTextSecondary: {
+    color: '#64748B',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  confirmCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 30,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  confirmRowLast: {
+    borderBottomWidth: 0,
+  },
+  confirmLabel: {
+    fontSize: 16,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  confirmValue: {
+    fontSize: 16,
+    color: '#1F2937',
+    fontWeight: '600',
+  },
+  confirmValueAmount: {
+    fontSize: 18,
+    color: '#F59E0B',
+    fontWeight: 'bold',
+  },
+  
+  // Dial Pad Styles
+  amountDisplayContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'baseline',
+    marginBottom: 30,
+    paddingVertical: 20,
+  },
+  currencySymbol: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#667eea',
+    marginRight: 8,
+  },
+  amountDisplay: {
+    fontSize: 48,
+    fontWeight: 'bold',
+    color: '#1F2937',
+    minWidth: 150,
+    textAlign: 'center',
+  },
+  dialPadContainer: {
+    marginBottom: 30,
+  },
+  dialPadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 15,
+  },
+  dialButton: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  dialButtonText: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  
+  // Purpose Dropdown Styles
+  purposeDropdown: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 2,
+    borderColor: '#667eea',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  purposeDropdownText: {
+    fontSize: 16,
+    color: '#1F2937',
+    fontWeight: '600',
+    flex: 1,
+  },
+  purposeDropdownList: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#667eea',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 8,
+    zIndex: 1000,
+    maxHeight: 250,
+    marginTop: 8,
+  },
+  purposeDropdownItem: {
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  purposeDropdownItemSelected: {
+    backgroundColor: '#F0F4FF',
+    borderBottomColor: '#667eea',
+  },
+  purposeDropdownItemText: {
+    fontSize: 16,
+    color: '#1F2937',
+    fontWeight: '600',
+    marginLeft: 8,
   },
 });
 
