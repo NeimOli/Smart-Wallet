@@ -1,0 +1,471 @@
+import { Ionicons } from '@expo/vector-icons';
+import { collection, deleteDoc, doc, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { useEffect, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
+} from 'react-native';
+import { auth, db } from '../firebase/config';
+
+const AllTransactionsScreen = ({ navigation, route }) => {
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState('all'); // all, income, expense
+
+  // Get user ID from route params or auth
+  const getUserId = () => {
+    // First try route params (biometric login)
+    if (route?.params?.biometricUser?.uid) {
+      return route.params.biometricUser.uid;
+    }
+    // Then try Firebase auth (regular login)
+    if (auth.currentUser?.uid) {
+      return auth.currentUser.uid;
+    }
+    // Finally, try to get user ID from route params directly
+    if (route?.params?.userId) {
+      return route.params.userId;
+    }
+    return null;
+  };
+
+  const categories = [
+    { id: 'Food', name: '🍔 Food', color: '#FF6B6B' },
+    { id: 'Transport', name: '🚗 Transport', color: '#4ECDC4' },
+    { id: 'Shopping', name: '🛍️ Shopping', color: '#45B7D1' },
+    { id: 'Entertainment', name: '🎬 Entertainment', color: '#96CEB4' },
+    { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
+    { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
+    { id: 'Other', name: '📦 Other', color: '#B8B8B8' }
+  ];
+
+  useEffect(() => {
+    loadTransactions();
+  }, []);
+
+  const loadTransactions = async () => {
+    try {
+      setLoading(true);
+      
+      const userId = getUserId();
+      if (!userId) {
+        console.error('AllTransactionsScreen: No user ID available');
+        Alert.alert('Error', 'User not authenticated. Please log in again.');
+        navigation.navigate('Login');
+        return;
+      }
+
+      const transactionsQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', userId),
+        orderBy('date', 'desc')
+      );
+      const transactionSnapshot = await getDocs(transactionsQuery);
+      const transactionsList = [];
+      transactionSnapshot.forEach(doc => {
+        transactionsList.push({ id: doc.id, ...doc.data() });
+      });
+      
+      setTransactions(transactionsList);
+    } catch (error) {
+      console.error('Error loading transactions:', error);
+      Alert.alert('Error', 'Failed to load transactions');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadTransactions();
+    setRefreshing(false);
+  };
+
+  const deleteTransaction = async (transactionId) => {
+    Alert.alert(
+      'Delete Transaction',
+      'Are you sure you want to delete this transaction?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDoc(doc(db, 'transactions', transactionId));
+              await loadTransactions();
+              Alert.alert('Success', 'Transaction deleted successfully');
+            } catch (error) {
+              console.error('Error deleting transaction:', error);
+              Alert.alert('Error', 'Failed to delete transaction');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const getFilteredTransactions = () => {
+    if (filter === 'all') return transactions;
+    return transactions.filter(t => t.type === filter);
+  };
+
+  const getTotalByType = (type) => {
+    return transactions
+      .filter(t => t.type === type)
+      .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  };
+
+  const getCategoryIcon = (category) => {
+    const categoryData = categories.find(c => c.id === category);
+    return categoryData ? categoryData.name.split(' ')[0] : '📦';
+  };
+
+  const getCategoryColor = (category) => {
+    const categoryData = categories.find(c => c.id === category);
+    return categoryData ? categoryData.color : '#B8B8B8';
+  };
+
+  const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity 
+          style={styles.backButton} 
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={24} color="#667eea" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>All Transactions</Text>
+        <View style={styles.headerRight} />
+      </View>
+
+      {/* Filter Tabs */}
+      <View style={styles.filterContainer}>
+        <TouchableOpacity
+          style={[styles.filterTab, filter === 'all' && styles.filterTabActive]}
+          onPress={() => setFilter('all')}
+        >
+          <Text style={[styles.filterTabText, filter === 'all' && styles.filterTabTextActive]}>
+            All
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterTab, filter === 'income' && styles.filterTabActive]}
+          onPress={() => setFilter('income')}
+        >
+          <Text style={[styles.filterTabText, filter === 'income' && styles.filterTabTextActive]}>
+            Income
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterTab, filter === 'expense' && styles.filterTabActive]}
+          onPress={() => setFilter('expense')}
+        >
+          <Text style={[styles.filterTabText, filter === 'expense' && styles.filterTabTextActive]}>
+            Expenses
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Summary Cards */}
+      <View style={styles.summaryContainer}>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Total Income</Text>
+          <Text style={styles.summaryValuePositive}>+रू{getTotalByType('income').toFixed(2)}</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Total Expenses</Text>
+          <Text style={styles.summaryValueNegative}>-रू{getTotalByType('expense').toFixed(2)}</Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Net Balance</Text>
+          <Text style={[
+            styles.summaryValue,
+            getTotalByType('income') - getTotalByType('expense') >= 0 
+              ? styles.summaryValuePositive 
+              : styles.summaryValueNegative
+          ]}>
+            रू{(getTotalByType('income') - getTotalByType('expense')).toFixed(2)}
+          </Text>
+        </View>
+      </View>
+
+      {/* Transactions List */}
+      <ScrollView
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#667eea" />
+            <Text style={styles.loadingText}>Loading transactions...</Text>
+          </View>
+        ) : getFilteredTransactions().length === 0 ? (
+          <View style={styles.emptyState}>
+            <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
+            <Text style={styles.emptyStateText}>No transactions found</Text>
+            <Text style={styles.emptyStateSubtext}>
+              {filter === 'all' ? 'Start adding transactions to see them here' : `No ${filter} transactions found`}
+            </Text>
+          </View>
+        ) : (
+          getFilteredTransactions().map((transaction) => (
+            <View key={transaction.id} style={styles.transactionCard}>
+              <View style={styles.transactionLeft}>
+                <View style={[
+                  styles.transactionIcon,
+                  { backgroundColor: getCategoryColor(transaction.category) + '20' }
+                ]}>
+                  <Text style={styles.transactionIconText}>
+                    {getCategoryIcon(transaction.category)}
+                  </Text>
+                </View>
+                <View style={styles.transactionDetails}>
+                  <Text style={styles.transactionDescription}>
+                    {transaction.description}
+                  </Text>
+                  <Text style={styles.transactionDate}>
+                    {formatDate(transaction.date)}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.transactionRight}>
+                <Text style={[
+                  styles.transactionAmount,
+                  transaction.type === 'income' ? styles.incomeAmount : styles.expenseAmount
+                ]}>
+                  {transaction.type === 'income' ? '+' : '-'}रू{parseFloat(transaction.amount).toFixed(2)}
+                </Text>
+                <TouchableOpacity
+                  style={styles.deleteButton}
+                  onPress={() => deleteTransaction(transaction.id)}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8F9FF',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 20,
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F0F4FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  headerRight: {
+    width: 40,
+  },
+  filterContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 12,
+    padding: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  filterTab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  filterTabActive: {
+    backgroundColor: '#667eea',
+  },
+  filterTabText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  filterTabTextActive: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  summaryContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    marginBottom: 20,
+    gap: 12,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  summaryLabel: {
+    fontSize: 12,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  summaryValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  summaryValuePositive: {
+    color: '#10B981',
+  },
+  summaryValueNegative: {
+    color: '#EF4444',
+  },
+  scrollView: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 100,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#64748B',
+  },
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 100,
+    paddingHorizontal: 40,
+  },
+  emptyStateText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 16,
+    textAlign: 'center',
+  },
+  emptyStateSubtext: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  transactionCard: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  transactionLeft: {
+    flexDirection: 'row',
+    flex: 1,
+    alignItems: 'center',
+  },
+  transactionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  transactionIconText: {
+    fontSize: 16,
+  },
+  transactionDetails: {
+    flex: 1,
+  },
+  transactionDescription: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: 4,
+  },
+  transactionDate: {
+    fontSize: 12,
+    color: '#64748B',
+  },
+  transactionRight: {
+    alignItems: 'center',
+  },
+  transactionAmount: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  incomeAmount: {
+    color: '#10B981',
+  },
+  expenseAmount: {
+    color: '#EF4444',
+  },
+  deleteButton: {
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: '#FEE2E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
+
+export default AllTransactionsScreen;

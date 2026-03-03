@@ -34,6 +34,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [userProfile, setUserProfile] = useState(null);
   const [expenses, setExpenses] = useState([]);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentNote, setPaymentNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('eSewa');
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
@@ -58,6 +59,13 @@ const DashboardScreen = ({ navigation, route }) => {
   const [cameraPermission, setCameraPermission] = useState(null);
   const [scannedData, setScannedData] = useState(null);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
+  
+  // Analytics states
+  const [spendingByCategory, setSpendingByCategory] = useState({});
+  const [monthlyBudget, setMonthlyBudget] = useState(1000);
+  const [budgetAlerts, setBudgetAlerts] = useState(true);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+  const [analyticsData, setAnalyticsData] = useState(null);
   
   // Language states
   const [selectedLanguage, setSelectedLanguage] = useState('nepali');
@@ -177,7 +185,6 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const paymentMethods = [
     { id: 'eSewa', name: 'eSewa', icon: '💳', color: '#6366F1' },
-    { id: 'Khalti', name: 'Khalti', icon: '💰', color: '#10B981' },
     { id: 'Bank', name: 'Bank Transfer', icon: '🏦', color: '#F59E0B' }
   ];
 
@@ -206,6 +213,17 @@ const DashboardScreen = ({ navigation, route }) => {
       
       if (!userEmail) {
         console.error('DashboardScreen: No user email available for profile loading');
+        // Create a default profile if no email is available
+        const defaultProfile = {
+          firstName: biometricUser?.displayName?.split(' ')[0] || 'User',
+          lastName: biometricUser?.displayName?.split(' ')[1] || '',
+          email: biometricUser?.email || 'user@example.com',
+          phoneNumber: biometricUser?.phoneNumber || '',
+          createdAt: new Date().toISOString(),
+          uid: userId || 'default-uid'
+        };
+        setUserProfile(defaultProfile);
+        setUser(biometricUser || auth.currentUser);
         return;
       }
       
@@ -464,7 +482,7 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       setLoading(true);
       await addDoc(collection(db, 'transactions'), {
-        userId: auth.currentUser?.uid,
+        userId: userProfile?.uid || auth.currentUser?.uid,
         description,
         amount: parseFloat(amount),
         category,
@@ -520,14 +538,12 @@ const DashboardScreen = ({ navigation, route }) => {
         paymentDescription = `Money added via eSewa - Phone: ${phoneNumber}`;
       } else if (paymentMethod === 'Bank') {
         paymentDescription = `Money added via Bank Transfer - Bank: ${bankName}, Account: ${accountName}`;
-      } else if (paymentMethod === 'Khalti') {
-        paymentDescription = `Money added via Khalti`;
       } else {
         paymentDescription = `Money added via ${paymentMethod}`;
       }
       
       await addDoc(collection(db, 'transactions'), {
-        userId: auth.currentUser?.uid,
+        userId: userProfile?.uid || auth.currentUser?.uid,
         description: paymentDescription,
         amount: parseFloat(paymentAmount),
         type: 'income',
@@ -753,7 +769,10 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.transactionsSection}>
           <View style={styles.transactionsHeader}>
             <Text style={styles.sectionTitle}>Recent Transactions</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', { 
+              biometricUser: route.params?.biometricUser,
+              userId: userProfile?.uid || auth.currentUser?.uid
+            })}>
               <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
           </View>

@@ -3,6 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
 import { auth } from '../firebase/config';
+import AllTransactionsScreen from '../screens/AllTransactionsScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import GetStartedScreen from '../screens/GetStartedScreen';
 import LocationPermissionScreen from '../screens/LocationPermissionScreen';
@@ -181,6 +182,7 @@ const AppNavigator = () => {
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="Dashboard" component={DashboardScreen} />
+        <Stack.Screen name="AllTransactions" component={AllTransactionsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
