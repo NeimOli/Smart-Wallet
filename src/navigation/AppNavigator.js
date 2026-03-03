@@ -10,6 +10,7 @@ import LocationPermissionScreen from '../screens/LocationPermissionScreen';
 import LoginScreen from '../screens/LoginScreen';
 import NotificationPermissionScreen from '../screens/NotificationPermissionScreen';
 import SignupScreen from '../screens/SignupScreen';
+import TransactionDetailsScreen from '../screens/TransactionDetailsScreen';
 import { checkOnboardingState, clearOnboarding, initDebugUtils } from '../utils/debugUtils';
 
 // Test if DashboardScreen can be imported
@@ -183,6 +184,7 @@ const AppNavigator = () => {
         <Stack.Screen name="Signup" component={SignupScreen} />
         <Stack.Screen name="Dashboard" component={DashboardScreen} />
         <Stack.Screen name="AllTransactions" component={AllTransactionsScreen} />
+        <Stack.Screen name="TransactionDetails" component={TransactionDetailsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

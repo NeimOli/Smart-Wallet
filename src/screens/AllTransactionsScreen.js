@@ -23,16 +23,21 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const getUserId = () => {
     // First try route params (biometric login)
     if (route?.params?.biometricUser?.uid) {
+      console.log('AllTransactionsScreen: Using biometric user ID from route:', route.params.biometricUser.uid);
       return route.params.biometricUser.uid;
+    }
+    // Then try direct userId from route params
+    if (route?.params?.userId) {
+      console.log('AllTransactionsScreen: Using direct user ID from route:', route.params.userId);
+      return route.params.userId;
     }
     // Then try Firebase auth (regular login)
     if (auth.currentUser?.uid) {
+      console.log('AllTransactionsScreen: Using Firebase auth user ID:', auth.currentUser.uid);
       return auth.currentUser.uid;
     }
-    // Finally, try to get user ID from route params directly
-    if (route?.params?.userId) {
-      return route.params.userId;
-    }
+    // Finally, try to get user ID from auth state
+    console.log('AllTransactionsScreen: No user ID found in any source');
     return null;
   };
 
@@ -55,13 +60,25 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       setLoading(true);
       
       const userId = getUserId();
+      console.log('AllTransactionsScreen: Loading transactions for user ID:', userId);
+      
       if (!userId) {
         console.error('AllTransactionsScreen: No user ID available');
-        Alert.alert('Error', 'User not authenticated. Please log in again.');
-        navigation.navigate('Login');
+        Alert.alert(
+          'Authentication Error', 
+          'User not authenticated. Please log in again.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { 
+              text: 'Go to Login', 
+              onPress: () => navigation.navigate('Login')
+            }
+          ]
+        );
         return;
       }
 
+      console.log('AllTransactionsScreen: Querying transactions for user:', userId);
       const transactionsQuery = query(
         collection(db, 'transactions'),
         where('userId', '==', userId),
@@ -73,10 +90,11 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         transactionsList.push({ id: doc.id, ...doc.data() });
       });
       
+      console.log('AllTransactionsScreen: Loaded', transactionsList.length, 'transactions');
       setTransactions(transactionsList);
     } catch (error) {
       console.error('Error loading transactions:', error);
-      Alert.alert('Error', 'Failed to load transactions');
+      Alert.alert('Error', 'Failed to load transactions. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -229,7 +247,14 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           </View>
         ) : (
           getFilteredTransactions().map((transaction) => (
-            <View key={transaction.id} style={styles.transactionCard}>
+            <TouchableOpacity 
+              key={transaction.id} 
+              style={styles.transactionCard}
+              onPress={() => navigation.navigate('TransactionDetails', { 
+                transactionId: transaction.id,
+                transactionData: transaction
+              })}
+            >
               <View style={styles.transactionLeft}>
                 <View style={[
                   styles.transactionIcon,
@@ -262,7 +287,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                   <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
                 </TouchableOpacity>
               </View>
-            </View>
+            </TouchableOpacity>
           ))
         )}
       </ScrollView>
