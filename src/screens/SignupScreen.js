@@ -1,27 +1,28 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
-  Dimensions
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { addDoc, collection } from 'firebase/firestore';
+import { useState } from 'react';
+import {
+    Alert,
+    Dimensions,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
 import { auth, db } from '../firebase/config';
 
 const { width } = Dimensions.get('window');
 
 const SignupScreen = ({ navigation }) => {
-  const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [middleName, setMiddleName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,23 +32,8 @@ const SignupScreen = ({ navigation }) => {
 
   const handleSignup = async () => {
     // Validation
-    if (!fullName || !phoneNumber || !email || !password || !confirmPassword) {
-      Alert.alert('Error', 'Please fill in all fields');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
-      return;
-    }
-
-    if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
-      return;
-    }
-
-    if (!/^\d{10}$/.test(phoneNumber)) {
-      Alert.alert('Error', 'Please enter a valid 10-digit phone number');
+    if (!firstName || !lastName || !email || !password || !confirmPassword) {
+      Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
 
@@ -58,36 +44,36 @@ const SignupScreen = ({ navigation }) => {
       return;
     }
 
+    // Password validation
+    if (password.length < 6) {
+      Alert.alert('Error', 'Password must be at least 6 characters');
+      return;
+    }
+
+    // Confirm password validation
+    if (password !== confirmPassword) {
+      Alert.alert('Error', 'Passwords do not match');
+      return;
+    }
+
     setLoading(true);
     try {
-      // Create user with email and password
+      // Create user with Firebase Auth
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      
-      // Save additional user info to Firestore
+      const user = userCredential.user;
+
+      // Save user data to Firestore
       await addDoc(collection(db, 'users'), {
-        uid: userCredential.user.uid,
-        fullName,
-        phoneNumber,
-        email,
+        uid: user.uid,
+        firstName: firstName.trim(),
+        middleName: middleName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
         createdAt: new Date()
       });
-      
+
       Alert.alert('Success', 'Account created successfully!');
-      
-      // Clear form fields
-      setFullName('');
-      setPhoneNumber('');
-      setEmail('');
-      setPassword('');
-      setConfirmPassword('');
-      setShowPassword(false);
-      setShowConfirmPassword(false);
-      
-      // Navigate to login
-      setTimeout(() => {
-        navigation.navigate('Login');
-      }, 1000);
-      
+      navigation.replace('Login');
     } catch (error) {
       Alert.alert('Error', error.message);
     } finally {
@@ -113,23 +99,35 @@ const SignupScreen = ({ navigation }) => {
               <Ionicons name="person" size={20} color="#fff" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Full Name"
+                placeholder="First Name"
                 placeholderTextColor="rgba(255,255,255,0.7)"
-                value={fullName}
-                onChangeText={setFullName}
+                value={firstName}
+                onChangeText={setFirstName}
+                autoCapitalize="words"
               />
             </View>
 
             <View style={styles.inputContainer}>
-              <Ionicons name="call" size={20} color="#fff" style={styles.inputIcon} />
+              <Ionicons name="person" size={20} color="#fff" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Phone Number"
+                placeholder="Middle Name (Optional)"
                 placeholderTextColor="rgba(255,255,255,0.7)"
-                value={phoneNumber}
-                onChangeText={setPhoneNumber}
-                keyboardType="phone-pad"
-                maxLength={10}
+                value={middleName}
+                onChangeText={setMiddleName}
+                autoCapitalize="words"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Ionicons name="person" size={20} color="#fff" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="Last Name"
+                placeholderTextColor="rgba(255,255,255,0.7)"
+                value={lastName}
+                onChangeText={setLastName}
+                autoCapitalize="words"
               />
             </View>
 

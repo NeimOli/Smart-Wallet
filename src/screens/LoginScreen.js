@@ -3,19 +3,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { useState } from 'react';
-import {
-    Alert,
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { Alert, Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { auth, db } from '../firebase/config';
+import { clearOnboarding } from '../utils/debugUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -26,14 +16,18 @@ const LoginScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
+    console.log('LoginScreen: Login attempt with email:', email);
+    
     // Basic validation
     if (!email || !password) {
       Alert.alert('Error', 'Please fill in all fields');
       return;
     }
 
-    // Email validation
+    // Email validation - Fixed to accept standard email formats
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    console.log('LoginScreen: Email validation result:', emailRegex.test(email), 'for email:', email);
+    
     if (!emailRegex.test(email)) {
       Alert.alert('Error', 'Please enter a valid email address');
       return;
@@ -48,13 +42,16 @@ const LoginScreen = ({ navigation }) => {
     setLoading(true);
     try {
       // Check if email exists in users collection
+      console.log('LoginScreen: Checking if email exists in Firestore...');
       const usersQuery = query(
         collection(db, 'users'),
         where('email', '==', email)
       );
       const userSnapshot = await getDocs(usersQuery);
+      console.log('LoginScreen: Firestore query result - documents found:', userSnapshot.docs.length);
       
       if (userSnapshot.empty) {
+        console.log('LoginScreen: No user found in Firestore for email:', email);
         Alert.alert('Error', 'No account found with this email. Please sign up first.');
         // Refresh form state
         setEmail('');
@@ -64,13 +61,16 @@ const LoginScreen = ({ navigation }) => {
       }
 
       // Email exists, proceed with Firebase Auth
-      console.log('LoginScreen: Attempting Firebase sign in with email:', email);
+      console.log('LoginScreen: User found in Firestore, attempting Firebase sign in with email:', email);
       await signInWithEmailAndPassword(auth, email, password);
       console.log('LoginScreen: Firebase sign in successful');
       Alert.alert('Success', 'Welcome back!');
+      
       // Navigation will be handled by Auth state listener
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('LoginScreen: Login error details:', error);
+      console.error('LoginScreen: Error code:', error.code);
+      console.error('LoginScreen: Error message:', error.message);
       
       // Handle specific Firebase Auth errors
       if (error.code === 'auth/user-not-found') {
@@ -95,6 +95,17 @@ const LoginScreen = ({ navigation }) => {
       setShowPassword(false);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResetOnboarding = async () => {
+    try {
+      await clearOnboarding();
+      console.log('LoginScreen: Onboarding reset successfully');
+      Alert.alert('Success', 'Onboarding reset! You will see Get Started screen on next reload.');
+    } catch (error) {
+      console.error('LoginScreen: Error resetting onboarding:', error);
+      Alert.alert('Error', 'Failed to reset onboarding');
     }
   };
 
@@ -144,6 +155,11 @@ const LoginScreen = ({ navigation }) => {
               <Text style={styles.authButtonText}>
                 {loading ? 'Signing In...' : 'Sign In'}
               </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.resetOnboardingButton} onPress={handleResetOnboarding}>
+              <Ionicons name="refresh-outline" size={16} color="#fff" />
+              <Text style={styles.resetOnboardingText}>Reset Onboarding</Text>
             </TouchableOpacity>
 
             <View style={styles.switchContainer}>
@@ -237,6 +253,21 @@ const styles = StyleSheet.create({
     color: '#667eea',
     fontSize: 18,
     fontWeight: 'bold',
+  },
+  resetOnboardingButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 25,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  resetOnboardingText: {
+    color: '#fff',
+    fontSize: 14,
+    marginLeft: 8,
   },
   switchContainer: {
     flexDirection: 'row',
