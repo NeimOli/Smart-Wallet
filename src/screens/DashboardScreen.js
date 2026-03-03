@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -15,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Modal,
@@ -53,6 +55,13 @@ const DashboardScreen = ({ navigation, route }) => {
   const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
   const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
+  
+  // Spending alert states
+  const [lastAlertDate, setLastAlertDate] = useState(null);
+  
+  // Device synchronization states
+  const [deviceId, setDeviceId] = useState(null);
+  const [isFirstTimeDevice, setIsFirstTimeDevice] = useState(false);
   const [phoneNumber, setPhoneNumber] = useState('');
   const [bankName, setBankName] = useState('');
   const [bankNumber, setBankNumber] = useState('');
@@ -253,11 +262,17 @@ const DashboardScreen = ({ navigation, route }) => {
       // Load user profile using biometric user data
       loadUserProfile(route.params.biometricUser);
       loadExpenses(route.params.biometricUser);
+      
+      // Check device synchronization for biometric login
+      checkDeviceSync();
     } else {
       // Regular Firebase login
       loadUserProfile();
       loadExpenses();
     }
+    
+    // Load last spending alert date
+    loadLastAlertDate();
   }, []);
 
   const loadUserProfile = async (biometricUser = null) => {
@@ -562,6 +577,10 @@ const DashboardScreen = ({ navigation, route }) => {
       
       await loadExpenses();
       refreshAnalytics(); // Refresh analytics after adding expense
+      
+      // Check 2-week spending after adding expense
+      await checkTwoWeekSpending();
+      
       Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
       console.error('Error adding expense:', error);
@@ -700,6 +719,145 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
+  // Function to generate unique device ID
+  const generateDeviceId = () => {
+    const timestamp = Date.now().toString();
+    const random = Math.random().toString(36).substr(2, 9);
+    return `device_${timestamp}_${random}`;
+  };
+
+  // Function to check device synchronization
+  const checkDeviceSync = async () => {
+    try {
+      const userId = userProfile?.uid || auth.currentUser?.uid;
+      if (!userId) return;
+
+      // Get or generate device ID
+      let currentDeviceId = await AsyncStorage.getItem('deviceId');
+      if (!currentDeviceId) {
+        currentDeviceId = generateDeviceId();
+        await AsyncStorage.setItem('deviceId', currentDeviceId);
+      }
+      setDeviceId(currentDeviceId);
+
+      // Check device in Firestore
+      const deviceDoc = doc(db, 'users', userId, 'devices', currentDeviceId);
+      const deviceSnapshot = await getDoc(deviceDoc);
+
+      if (!deviceSnapshot.exists()) {
+        // New device detected - register it
+        await setDoc(deviceDoc, {
+          deviceId: currentDeviceId,
+          deviceName: `${Platform.OS} Device`,
+          lastActive: new Date().toISOString(),
+          isFirstTime: true,
+          createdAt: new Date().toISOString()
+        });
+
+        setIsFirstTimeDevice(true);
+        
+        // Show welcome message for new device
+        Alert.alert(
+          'New Device Detected',
+          'This is a new device. All your data will be synchronized from the cloud.',
+          [{ text: 'OK', onPress: () => {} }]
+        );
+      } else {
+        // Existing device - update last active
+        await updateDoc(deviceDoc, {
+          lastActive: new Date().toISOString()
+        });
+
+        const deviceData = deviceSnapshot.data();
+        setIsFirstTimeDevice(deviceData.isFirstTime || false);
+      }
+
+      // Load all existing data (fresh start for new device)
+      await loadExpenses();
+      await refreshAnalytics();
+
+    } catch (error) {
+      console.error('Error checking device sync:', error);
+    }
+  };
+
+  // Function to load last alert date from storage
+  const loadLastAlertDate = async () => {
+    try {
+      const storedDate = await AsyncStorage.getItem('lastSpendingAlertDate');
+      if (storedDate) {
+        setLastAlertDate(storedDate);
+      }
+    } catch (error) {
+      console.log('Error loading alert date:', error);
+    }
+  };
+
+  // Function to check 2-week spending and send alert
+  const checkTwoWeekSpending = async () => {
+    try {
+      const twoWeeksAgo = new Date();
+      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+      
+      // Get all transactions from last 2 weeks
+      const transactionsQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', userProfile?.uid || auth.currentUser?.uid),
+        where('date', '>=', twoWeeksAgo.toISOString())
+      );
+      
+      const querySnapshot = await getDocs(transactionsQuery);
+      const recentTransactions = [];
+      
+      querySnapshot.forEach(doc => {
+        const data = doc.data();
+        recentTransactions.push({
+          id: doc.id,
+          ...data
+        });
+      });
+      
+      // Calculate total spending (expenses + send money)
+      let totalSpending = 0;
+      recentTransactions.forEach(transaction => {
+        if (transaction.type === 'expense' || 
+            (transaction.category === 'Transfer' && transaction.paymentMethod === 'Smart Wallet')) {
+          totalSpending += parseFloat(transaction.amount);
+        }
+      });
+      
+      // Check if spending exceeds 5,000 and we haven't alerted recently
+      if (totalSpending > 5000) {
+        const today = new Date().toDateString();
+        
+        // Check if we haven't sent alert today
+        if (!lastAlertDate || lastAlertDate !== today) {
+          // Send notification
+          await notificationService.showSpendingAlert(totalSpending);
+          
+          // Update last alert date
+          setLastAlertDate(today);
+          
+          // Store in AsyncStorage to persist
+          try {
+            await AsyncStorage.setItem('lastSpendingAlertDate', today);
+          } catch (error) {
+            console.log('Error storing alert date:', error);
+          }
+          
+          // Show in-app alert
+          Alert.alert(
+            'Spending Alert',
+            `You've spent रू${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`,
+            [{ text: 'OK', onPress: () => {} }]
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Error checking spending:', error);
+    }
+  };
+
   const handleSendMoney = async () => {
     try {
       setSendProcessing(true);
@@ -744,6 +902,10 @@ const DashboardScreen = ({ navigation, route }) => {
       
       await loadExpenses();
       refreshAnalytics();
+      
+      // Check 2-week spending after transaction
+      await checkTwoWeekSpending();
+      
       Alert.alert('Success', `रू${sendAmount} sent successfully to ${sendRecipient}`);
     } catch (error) {
       console.error('Error sending money:', error);
@@ -1606,6 +1768,38 @@ const DashboardScreen = ({ navigation, route }) => {
                     ))
                   ) : (
                     <Text style={styles.noDataText}>No spending data available</Text>
+                  )}
+                </View>
+
+                {/* Recent Expenses */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>Recent Expenses</Text>
+                  {expenses && expenses.filter(exp => exp.type === 'expense').length > 0 ? (
+                    expenses
+                      .filter(exp => exp.type === 'expense')
+                      .slice(0, 5)
+                      .map((expense) => (
+                        <View key={expense.id} style={styles.expenseItem}>
+                          <View style={styles.expenseInfo}>
+                            <Text style={styles.expenseDescription}>{expense.description}</Text>
+                            <Text style={styles.expenseDate}>
+                              {new Date(expense.date).toLocaleDateString('en-US', { 
+                                month: 'short', 
+                                day: 'numeric', 
+                                year: 'numeric' 
+                              })}
+                            </Text>
+                          </View>
+                          <View style={styles.expenseAmount}>
+                            <Text style={styles.expenseValue}>-रू{expense.amount.toFixed(2)}</Text>
+                            <Text style={styles.expenseCategory}>
+                              {categories.find(c => c.id === expense.category)?.name || expense.category}
+                            </Text>
+                          </View>
+                        </View>
+                      ))
+                  ) : (
+                    <Text style={styles.noDataText}>No expenses recorded yet</Text>
                   )}
                 </View>
 
@@ -3319,6 +3513,42 @@ const styles = StyleSheet.create({
     color: '#1F2937',
     fontWeight: '600',
     marginLeft: 8,
+  },
+  
+  // Expense Items Styles
+  expenseItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  expenseInfo: {
+    flex: 1,
+  },
+  expenseDescription: {
+    fontSize: 16,
+    color: '#1F2937',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  expenseDate: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  expenseAmount: {
+    alignItems: 'flex-end',
+  },
+  expenseValue: {
+    fontSize: 16,
+    color: '#EF4444',
+    fontWeight: 'bold',
+    marginBottom: 4,
+  },
+  expenseCategory: {
+    fontSize: 14,
+    color: '#6B7280',
   },
 });
 

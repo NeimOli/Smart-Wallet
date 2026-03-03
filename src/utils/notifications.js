@@ -222,6 +222,20 @@ class NotificationService {
     });
   }
 
+  showSpendingAlert(totalSpending) {
+    const title = '⚠️ Spending Alert!';
+    const body = `You've spent रू${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`;
+
+    return this.showNotification(title, body, {
+      data: {
+        type: 'spending_alert',
+        totalSpending,
+        period: '2_weeks',
+        limit: 5000
+      }
+    });
+  }
+
   async isEnabled() {
     await this.checkPermission();
     return this.isSupported && this.permission === 'granted';
