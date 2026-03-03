@@ -100,6 +100,146 @@ const DashboardScreen = ({ navigation, route }) => {
   const [selectedLanguage, setSelectedLanguage] = useState('nepali');
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
   
+  // Translation system
+  const translations = {
+    nepali: {
+      greeting: 'Good morning',
+      welcome: 'Welcome to Smart Wallet',
+      totalBalance: 'Total Balance',
+      recentTransactions: 'Recent Transactions',
+      quickActions: 'Quick Actions',
+      addExpense: 'Add Expense',
+      addMoney: 'Add Money',
+      sendMoney: 'Send Money',
+      analytics: 'Analytics',
+      scanPay: 'Scan & Pay',
+      profile: 'Profile',
+      settings: 'Settings',
+      logout: 'Logout',
+      amount: 'Amount',
+      category: 'Category',
+      description: 'Description',
+      date: 'Date',
+      send: 'Send',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      success: 'Success',
+      error: 'Error',
+      loading: 'Loading...',
+      noData: 'No data available',
+      // Add more translations as needed
+    },
+    nepali_newari: {
+      greeting: 'Good morning',
+      welcome: 'Welcome to Smart Wallet',
+      totalBalance: 'Total Balance',
+      recentTransactions: 'Recent Transactions',
+      quickActions: 'Quick Actions',
+      addExpense: 'Add Expense',
+      addMoney: 'Add Money',
+      sendMoney: 'Send Money',
+      analytics: 'Analytics',
+      scanPay: 'Scan & Pay',
+      profile: 'Profile',
+      settings: 'Settings',
+      logout: 'Logout',
+      amount: 'Amount',
+      category: 'Category',
+      description: 'Description',
+      date: 'Date',
+      send: 'Send',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      success: 'Success',
+      error: 'Error',
+      loading: 'Loading...',
+      noData: 'No data available',
+    },
+    maithili: {
+      greeting: 'Good morning',
+      welcome: 'Welcome to Smart Wallet',
+      totalBalance: 'Total Balance',
+      recentTransactions: 'Recent Transactions',
+      quickActions: 'Quick Actions',
+      addExpense: 'Add Expense',
+      addMoney: 'Add Money',
+      sendMoney: 'Send Money',
+      analytics: 'Analytics',
+      scanPay: 'Scan & Pay',
+      profile: 'Profile',
+      settings: 'Settings',
+      logout: 'Logout',
+      amount: 'Amount',
+      category: 'Category',
+      description: 'Description',
+      date: 'Date',
+      send: 'Send',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      success: 'Success',
+      error: 'Error',
+      loading: 'Loading...',
+      noData: 'No data available',
+    },
+    bhojpuri: {
+      greeting: 'Good morning',
+      welcome: 'Welcome to Smart Wallet',
+      totalBalance: 'Total Balance',
+      recentTransactions: 'Recent Transactions',
+      quickActions: 'Quick Actions',
+      addExpense: 'Add Expense',
+      addMoney: 'Add Money',
+      sendMoney: 'Send Money',
+      analytics: 'Analytics',
+      scanPay: 'Scan & Pay',
+      profile: 'Profile',
+      settings: 'Settings',
+      logout: 'Logout',
+      amount: 'Amount',
+      category: 'Category',
+      description: 'Description',
+      date: 'Date',
+      send: 'Send',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      success: 'Success',
+      error: 'Error',
+      loading: 'Loading...',
+      noData: 'No data available',
+    },
+    english: {
+      greeting: 'Good morning',
+      welcome: 'Welcome to Smart Wallet',
+      totalBalance: 'Total Balance',
+      recentTransactions: 'Recent Transactions',
+      quickActions: 'Quick Actions',
+      addExpense: 'Add Expense',
+      addMoney: 'Add Money',
+      sendMoney: 'Send Money',
+      analytics: 'Analytics',
+      scanPay: 'Scan & Pay',
+      profile: 'Profile',
+      settings: 'Settings',
+      logout: 'Logout',
+      amount: 'Amount',
+      category: 'Category',
+      description: 'Description',
+      date: 'Date',
+      send: 'Send',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      success: 'Success',
+      error: 'Error',
+      loading: 'Loading...',
+      noData: 'No data available',
+    }
+  };
+  
+  // Get translation function
+  const t = (key) => {
+    return translations[selectedLanguage]?.[key] || translations.nepali[key] || key;
+  };
+  
   // Nepali languages data
   const nepaliLanguages = [
     { code: 'nepali', name: 'नेपाली', englishName: 'Nepali' },
@@ -307,15 +447,29 @@ const DashboardScreen = ({ navigation, route }) => {
     // Load budget from storage
     loadBudgetFromStorage();
     
+    // Load saved language from storage
+    loadLanguageFromStorage();
+    
     // Update greeting based on current time
     setGreeting(getTimeBasedGreeting());
   }, []);
 
+  const loadLanguageFromStorage = async () => {
+    try {
+      const storedLanguage = await AsyncStorage.getItem('selectedLanguage');
+      if (storedLanguage) {
+        setSelectedLanguage(storedLanguage);
+      }
+    } catch (error) {
+      console.log('Error loading language:', error);
+    }
+  };
+
   const loadUserProfile = async (biometricUser = null) => {
     try {
       // Use biometric user data if available, otherwise use Firebase auth
-      const userEmail = biometricUser?.email || auth.currentUser?.email;
-      const userId = biometricUser?.uid || auth.currentUser?.uid;
+      const userEmail = biometricUser?.email || auth?.currentUser?.email;
+      const userId = biometricUser?.uid || auth?.currentUser?.uid;
       
       if (!userEmail) {
         console.log('DashboardScreen: No user email available for profile loading');
@@ -329,7 +483,7 @@ const DashboardScreen = ({ navigation, route }) => {
           uid: userId || 'default-uid'
         };
         setUserProfile(defaultProfile);
-        setUser(biometricUser || auth.currentUser);
+        setUser(biometricUser || auth?.currentUser);
         return;
       }
       
@@ -375,7 +529,7 @@ const DashboardScreen = ({ navigation, route }) => {
         }
         
         setUserProfile(userData);
-        setUser(biometricUser || auth.currentUser);
+        setUser(biometricUser || auth?.currentUser);
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
@@ -504,11 +658,12 @@ const DashboardScreen = ({ navigation, route }) => {
       setLoading(true);
       
       // Use biometric user data if available, otherwise use Firebase auth
-      const userEmail = biometricUser?.email || auth.currentUser?.email;
-      const userId = biometricUser?.uid || auth.currentUser?.uid;
+      const userEmail = biometricUser?.email || auth?.currentUser?.email;
+      const userId = biometricUser?.uid || auth?.currentUser?.uid;
       
       if (!userEmail) {
-        console.error('DashboardScreen: No user email available for profile loading');
+        console.log('DashboardScreen: No user email available for loading expenses');
+        setLoading(false);
         return;
       }
       
@@ -593,7 +748,7 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       setLoading(true);
       await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth.currentUser?.uid,
+        userId: userProfile?.uid || auth?.currentUser?.uid,
         description,
         amount: parseFloat(amount),
         category,
@@ -659,7 +814,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }
       
       await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth.currentUser?.uid,
+        userId: userProfile?.uid || auth?.currentUser?.uid,
         description: paymentDescription,
         amount: parseFloat(paymentAmount),
         type: 'income',
@@ -880,7 +1035,7 @@ const DashboardScreen = ({ navigation, route }) => {
       // Get all transactions from last 2 weeks
       const transactionsQuery = query(
         collection(db, 'transactions'),
-        where('userId', '==', userProfile?.uid || auth.currentUser?.uid),
+        where('userId', '==', userProfile?.uid || auth?.currentUser?.uid),
         where('date', '>=', twoWeeksAgo.toISOString())
       );
       
@@ -944,7 +1099,7 @@ const DashboardScreen = ({ navigation, route }) => {
       const sendDescription = `Money sent via Smart Wallet to ${sendRecipient} - Phone: ${recipientPhone}`;
 
       await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth.currentUser?.uid,
+        userId: userProfile?.uid || auth?.currentUser?.uid,
         description: sendDescription,
         amount: parseFloat(sendAmount),
         type: 'expense',
@@ -1061,7 +1216,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const generateUserQRData = () => {
     // Generate QR code data for receiving payments
     const userData = {
-      userId: auth.currentUser?.uid,
+      userId: auth?.currentUser?.uid,
       email: userProfile?.email,
       phoneNumber: userProfile?.phoneNumber,
       name: `${userProfile?.firstName} ${userProfile?.lastName}`,
@@ -1077,6 +1232,12 @@ const DashboardScreen = ({ navigation, route }) => {
   const updateLanguage = async (language) => {
     try {
       // Update local state
+      setSelectedLanguage(language);
+      
+      // Save to AsyncStorage for persistence
+      await AsyncStorage.setItem('selectedLanguage', language);
+      
+      // Update local state
       if (userProfile) {
         setUserProfile({
           ...userProfile,
@@ -1085,7 +1246,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }
       
       // Update in Firestore
-      if (auth.currentUser) {
+      if (auth?.currentUser?.email) {
         const usersQuery = query(
           collection(db, 'users'),
           where('email', '==', auth.currentUser.email)
@@ -1103,7 +1264,7 @@ const DashboardScreen = ({ navigation, route }) => {
       
       Alert.alert(
         'Language Updated',
-        `Language has been set to ${language === 'nepali' ? 'नेपाली (Nepali)' : 'English'}`,
+        `Language has been set to ${nepaliLanguages.find(lang => lang.code === language)?.name || 'Nepali'}`,
         [{ text: 'OK' }]
       );
     } catch (error) {
@@ -1131,7 +1292,7 @@ const DashboardScreen = ({ navigation, route }) => {
         {/* BALANCE CARD */}
         <View style={styles.balanceCard}>
           <View style={styles.balanceHeader}>
-            <Text style={styles.balanceLabel}>Total Balance</Text>
+            <Text style={styles.balanceLabel}>{t('totalBalance')}</Text>
             <TouchableOpacity style={styles.refreshButton} onPress={loadExpenses}>
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
@@ -1151,26 +1312,26 @@ const DashboardScreen = ({ navigation, route }) => {
 
         {/* QUICK ACTIONS */}
         <View style={styles.quickActionsSection}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
+          <Text style={styles.sectionTitle}>{t('quickActions')}</Text>
           <View style={styles.quickActionsGrid}>
             <View style={styles.quickActionsRow}>
               <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowExpenseModal(true)}>
                 <View style={[styles.quickActionIcon, { backgroundColor: '#FF6B6B' }]}>
                   <Ionicons name="remove-outline" size={24} color="#fff" />
                 </View>
-                <Text style={styles.quickActionText}>Add Expense</Text>
+                <Text style={styles.quickActionText}>{t('addExpense')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowPaymentModal(true)}>
                 <View style={[styles.quickActionIcon, { backgroundColor: '#4ECDC4' }]}>
                   <Ionicons name="add-outline" size={24} color="#fff" />
                 </View>
-                <Text style={styles.quickActionText}>Add Money</Text>
+                <Text style={styles.quickActionText}>{t('addMoney')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowSendMoneyModal(true)}>
                 <View style={[styles.quickActionIcon, { backgroundColor: '#F59E0B' }]}>
                   <Ionicons name="send-outline" size={24} color="#fff" />
                 </View>
-                <Text style={styles.quickActionText}>Send Money</Text>
+                <Text style={styles.quickActionText}>{t('sendMoney')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1179,10 +1340,10 @@ const DashboardScreen = ({ navigation, route }) => {
         {/* RECENT TRANSACTIONS */}
         <View style={styles.transactionsSection}>
           <View style={styles.transactionsHeader}>
-            <Text style={styles.sectionTitle}>Recent Transactions</Text>
+            <Text style={styles.sectionTitle}>{t('recentTransactions')}</Text>
             <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', { 
               biometricUser: route.params?.biometricUser,
-              userId: userProfile?.uid || auth.currentUser?.uid
+              userId: userProfile?.uid || auth?.currentUser?.uid
             })}>
               <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
