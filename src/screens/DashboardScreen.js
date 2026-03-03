@@ -1,81 +1,31 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import { CameraView } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { signOut } from 'firebase/auth';
 import {
     addDoc,
     collection,
-    deleteDoc,
-    doc,
     getDocs,
-    orderBy,
     query,
     where
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
     Alert,
+    Linking,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    View,
-    useWindowDimensions
+    View
 } from 'react-native';
-import { BarChart, PieChart } from 'react-native-chart-kit';
-import { auth, db, enableNetwork } from '../firebase/config';
+import { auth, db } from '../firebase/config';
 import notificationService from '../utils/notifications';
 
 const DashboardScreen = ({ navigation }) => {
-  const { width, height } = useWindowDimensions();
-  const isSmallScreen = width < 380;
-  const isMediumScreen = width >= 380 && width < 768;
-  const isLargeScreen = width >= 768;
-
-  // Responsive sizing functions
-  const getHeaderPadding = () => {
-    if (isSmallScreen) return 40;
-    if (isMediumScreen) return 50;
-    return 60;
-  };
-
-  const getBalanceCardPadding = () => {
-    if (isSmallScreen) return 16;
-    if (isMediumScreen) return 20;
-    return 24;
-  };
-
-  const getBalanceAmountSize = () => {
-    if (isSmallScreen) return 28;
-    if (isMediumScreen) return 36;
-    return 42;
-  };
-
-  const getSectionTitleSize = () => {
-    if (isSmallScreen) return 18;
-    if (isMediumScreen) return 20;
-    return 22;
-  };
-
-  const getQuickActionSize = () => {
-    if (isSmallScreen) return 80;
-    if (isMediumScreen) return 100;
-    return 120;
-  };
-
-  const getChartHeight = () => {
-    if (isSmallScreen) return 180;
-    if (isMediumScreen) return 200;
-    return 220;
-  };
-
-  const getTransactionPadding = () => {
-    if (isSmallScreen) return 12;
-    if (isMediumScreen) return 16;
-    return 20;
-  };
-
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [expenses, setExpenses] = useState([]);
@@ -90,6 +40,13 @@ const DashboardScreen = ({ navigation }) => {
   const [paymentMethod, setPaymentMethod] = useState('eSewa');
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  
+  // Camera and Scanner states
+  const [showScannerModal, setShowScannerModal] = useState(false);
+  const [cameraPermission, setCameraPermission] = useState(null);
+  const [scannedData, setScannedData] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
 
   const categories = [
     { id: 'Food', name: '🍔 Food', color: '#FF6B6B' },
@@ -107,217 +64,172 @@ const DashboardScreen = ({ navigation }) => {
     { id: 'Bank', name: 'Bank Transfer', icon: '🏦', color: '#F59E0B' }
   ];
 
+  useEffect(() => {
+    loadUserProfile();
+    loadExpenses();
+  }, []);
+
   const loadUserProfile = async () => {
     try {
-      await enableNetwork(db);
-      const q = query(
+      const usersQuery = query(
         collection(db, 'users'),
-        where('uid', '==', auth.currentUser.uid)
+        where('email', '==', auth.currentUser?.email)
       );
-      const querySnapshot = await getDocs(q);
-      if (!querySnapshot.empty) {
-        const userData = querySnapshot.docs[0].data();
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (!userSnapshot.empty) {
+        const userData = userSnapshot.docs[0].data();
+        const userDoc = userSnapshot.docs[0];
+        
+        // Add createdAt from the document metadata if not in the data
+        if (!userData.createdAt && userDoc.metadata.creationTime) {
+          userData.createdAt = userDoc.metadata.creationTime;
+        }
+        
         setUserProfile(userData);
+        setUser(auth.currentUser);
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
     }
   };
 
-  useEffect(() => {
-    console.log('DashboardScreen: Component mounted');
-    
-    // Ensure Firebase stays online on app start
-    enableNetwork(db)
-      .then(() => {
-        console.log('DashboardScreen: Firebase Firestore is online');
-      })
-      .catch((error) => {
-        console.error('DashboardScreen: Error enabling Firebase network:', error);
-      });
-
-    const unsubscribe = auth.onAuthStateChanged(user => {
-      console.log('DashboardScreen: Auth state changed in Dashboard:', user ? 'User logged in' : 'User logged out');
-      setUser(user);
-      if (user) {
-        loadExpenses();
-        loadUserProfile();
-      } else {
-        // Navigate to login if user is not authenticated
-        navigation.replace('Login');
-      }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
   const loadExpenses = async () => {
-    setLoading(true);
     try {
-      await enableNetwork(db);
-      const q = query(
-        collection(db, 'expenses'),
-        where('userId', '==', auth.currentUser.uid),
-        orderBy('createdAt', 'desc')
+      setLoading(true);
+      
+      // Temporary workaround: Get all transactions and filter client-side
+      // This avoids the need for a composite index
+      const expensesQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', auth.currentUser?.uid)
       );
-      const querySnapshot = await getDocs(q);
-      const expensesData = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-      setExpenses(expensesData);
+      const expenseSnapshot = await getDocs(expensesQuery);
+      
+      const expensesList = [];
+      expenseSnapshot.forEach(doc => {
+        expensesList.push({ id: doc.id, ...doc.data() });
+      });
+      
+      // Sort by date on client side (newest first)
+      expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
+      
+      setExpenses(expensesList);
     } catch (error) {
       console.error('Error loading expenses:', error);
-      try {
-        await enableNetwork(db);
-        const q = query(
-          collection(db, 'expenses'),
-          where('userId', '==', auth.currentUser.uid),
-          orderBy('createdAt', 'desc')
+      
+      // Check if it's an index error
+      if (error.message.includes('requires an index')) {
+        Alert.alert(
+          'Index Building',
+          'Firebase is optimizing your data. This may take a few minutes. Your transactions will load shortly.',
+          [
+            { text: 'OK', style: 'default' }
+          ]
         );
-        const querySnapshot = await getDocs(q);
-        const expensesData = querySnapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-        setExpenses(expensesData);
-      } catch (retryError) {
-        console.error('Retry failed:', retryError);
+      } else {
+        Alert.alert('Error', 'Failed to load expenses');
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const getBalance = () => {
+    const income = expenses
+      .filter(e => e.type === 'income')
+      .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+    const expenses_total = expenses
+      .filter(e => e.type === 'expense')
+      .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+    return income - expenses_total;
+  };
+
+  const getTotalIncome = () => {
+    return expenses
+      .filter(e => e.type === 'income')
+      .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+  };
+
+  const getTotalExpenses = () => {
+    return expenses
+      .filter(e => e.type === 'expense')
+      .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+  };
+
   const addExpense = async () => {
-    if (!description || !amount || parseFloat(amount) <= 0) {
-      Alert.alert('Error', 'Please fill in all fields with valid values');
+    if (!description || !amount) {
+      Alert.alert('Error', 'Please fill in all fields');
       return;
     }
 
     try {
-      await enableNetwork(db);
-      const expenseData = {
-        userId: auth.currentUser.uid,
+      setLoading(true);
+      await addDoc(collection(db, 'transactions'), {
+        userId: auth.currentUser?.uid,
         description,
         amount: parseFloat(amount),
         category,
-        type: 'debit',
+        type: 'expense',
+        date: new Date().toISOString(),
         createdAt: new Date()
-      };
-      
-      await addDoc(collection(db, 'expenses'), expenseData);
-      
-      // Show notification for expense added
+      });
+
+      // Show notification
       notificationService.showTransactionNotification('debit', parseFloat(amount), description);
-      
+
+      // Reset form
       setDescription('');
       setAmount('');
       setCategory('Food');
       setShowExpenseModal(false);
-      loadExpenses();
-      Alert.alert('Success', 'Expense added successfully!');
+      
+      await loadExpenses();
+      Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
+      console.error('Error adding expense:', error);
       Alert.alert('Error', 'Failed to add expense');
+    } finally {
+      setLoading(false);
     }
-  };
-
-  const deleteExpense = async (id) => {
-    try {
-      await deleteDoc(doc(db, 'expenses', id));
-      loadExpenses();
-      Alert.alert('Success', 'Expense deleted successfully!');
-    } catch (error) {
-      Alert.alert('Error', 'Failed to delete expense');
-    }
-  };
-
-  const getTotalExpenses = () => {
-    return expenses.reduce((total, expense) => total + expense.amount, 0);
-  };
-
-  const getBalance = () => {
-    const income = expenses
-      .filter(expense => expense.type === 'credit')
-      .reduce((total, expense) => total + expense.amount, 0);
-    const expensesTotal = expenses
-      .filter(expense => expense.type === 'debit')
-      .reduce((total, expense) => total + expense.amount, 0);
-    return income - expensesTotal;
-  };
-
-  const getCategoryData = () => {
-    const categoryTotals = {};
-    expenses.forEach(expense => {
-      if (expense.type === 'debit') {
-        categoryTotals[expense.category] = (categoryTotals[expense.category] || 0) + expense.amount;
-      }
-    });
-    
-    return categories
-      .filter(cat => categoryTotals[cat.id])
-      .map(cat => ({
-        name: cat.name,
-        amount: categoryTotals[cat.id],
-        color: cat.color
-      }));
-  };
-
-  const getMonthlyData = () => {
-    const monthlyData = {};
-    expenses.forEach(expense => {
-      if (expense.type === 'debit') {
-        const month = new Date(expense.createdAt.toDate()).toLocaleString('default', { month: 'short' });
-        monthlyData[month] = (monthlyData[month] || 0) + expense.amount;
-      }
-    });
-    return {
-      labels: Object.keys(monthlyData).slice(-6),
-      datasets: [{
-        data: Object.values(monthlyData).slice(-6)
-      }]
-    };
   };
 
   const handlePayment = async () => {
-    if (!paymentAmount || parseFloat(paymentAmount) <= 0) {
-      Alert.alert('Error', 'Please enter a valid amount');
+    if (!paymentAmount) {
+      Alert.alert('Error', 'Please enter payment amount');
       return;
     }
 
-    setPaymentProcessing(true);
     try {
-      await enableNetwork(db);
-      const paymentData = {
-        userId: auth.currentUser.uid,
-        description: `Payment via ${paymentMethod}${paymentNote ? ': ' + paymentNote : ''}`,
+      setPaymentProcessing(true);
+      await addDoc(collection(db, 'transactions'), {
+        userId: auth.currentUser?.uid,
+        description: paymentNote || `Money added via ${paymentMethod}`,
         amount: parseFloat(paymentAmount),
         category: 'Income',
-        type: 'credit',
+        type: 'income',
         paymentMethod,
+        date: new Date().toISOString(),
         createdAt: new Date()
-      };
-      
-      await addDoc(collection(db, 'expenses'), paymentData);
-      
-      // Show payment success notification
+      });
+
+      // Show notification
       notificationService.showPaymentSuccess(parseFloat(paymentAmount), paymentMethod);
-      
+
       setPaymentSuccess(true);
-      setPaymentAmount('');
-      setPaymentNote('');
-      setPaymentMethod('eSewa');
-      loadExpenses();
-      
       setTimeout(() => {
-        setShowPaymentModal(false);
         setPaymentSuccess(false);
-        setPaymentProcessing(false);
+        setShowPaymentModal(false);
+        setPaymentAmount('');
+        setPaymentNote('');
+        setPaymentMethod('eSewa');
       }, 2000);
+
+      await loadExpenses();
     } catch (error) {
+      console.error('Error processing payment:', error);
       Alert.alert('Error', 'Payment failed');
+    } finally {
       setPaymentProcessing(false);
     }
   };
@@ -326,22 +238,10 @@ const DashboardScreen = ({ navigation }) => {
     try {
       setLoading(true);
       await signOut(auth);
-      
-      setUser(null);
-      setExpenses([]);
-      setDescription('');
-      setAmount('');
-      setCategory('Food');
-      setPaymentAmount('');
-      setPaymentNote('');
-      setShowExpenseModal(false);
-      setShowPaymentModal(false);
-      
       navigation.reset({
         index: 0,
         routes: [{ name: 'Login' }],
       });
-      
       Alert.alert('Success', 'Logged out successfully!');
     } catch (error) {
       Alert.alert('Error', 'Failed to logout');
@@ -350,178 +250,183 @@ const DashboardScreen = ({ navigation }) => {
     }
   };
 
+  // Camera and Scanner functions
+  const handleScanPay = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    setCameraPermission(status);
+    
+    if (status !== 'granted') {
+      Alert.alert(
+        'Camera Permission Required',
+        'Camera access is required to scan QR codes for payments.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { 
+            text: 'Open Settings', 
+            onPress: () => {
+              if (Platform.OS === 'ios') {
+                Linking.openURL('app-settings:');
+              } else {
+                Linking.openSettings();
+              }
+            }
+          }
+        ]
+      );
+      return;
+    }
+    
+    setShowScannerModal(true);
+    setScannedData(null);
+    setScannerMode('scan'); // Start in scan mode
+  };
+
+  const handleBarcodeScanned = ({ type, data }) => {
+    setScannedData(data);
+    setShowScannerModal(false);
+    
+    if (data) {
+      Alert.alert('QR Code Scanned', `Scanned data: ${data}`);
+    }
+  };
+
+  const closeScanner = () => {
+    setShowScannerModal(false);
+    setScannedData(null);
+    setScannerMode('scan');
+  };
+
+  const generateUserQRData = () => {
+    // Generate QR code data for receiving payments
+    const userData = {
+      userId: auth.currentUser?.uid,
+      email: userProfile?.email,
+      phoneNumber: userProfile?.phoneNumber,
+      name: `${userProfile?.firstName} ${userProfile?.lastName}`,
+      type: 'payment_request',
+      timestamp: new Date().toISOString()
+    };
+    return `smartwallet://receive?data=${encodeURIComponent(JSON.stringify(userData))}`;
+  };
+
   const balance = getBalance();
   const totalExpenses = getTotalExpenses();
-  const categoryData = getCategoryData();
-  const monthlyData = getMonthlyData();
 
   return (
-    <LinearGradient colors={['#667eea', '#764ba2']} style={styles.gradient}>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        
+    <View style={styles.container}>
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         {/* HEADER SECTION */}
-        <View style={[styles.headerSection, { paddingTop: getHeaderPadding() }]}>
+        <View style={styles.header}>
           <View style={styles.headerTop}>
-            <View style={styles.headerLeft}>
-              <Text style={styles.appTitle}>Smart Wallet</Text>
-              <Text style={styles.appSubtitle}>Manage your finances smartly</Text>
+            <View>
+              <Text style={styles.greeting}>Good morning,</Text>
+              <Text style={styles.userName}>{userProfile?.firstName || 'User'}</Text>
             </View>
-            <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-              <Ionicons name="log-out-outline" size={24} color="#fff" />
+            <TouchableOpacity style={styles.profileButton} onPress={() => setShowProfileModal(true)}>
+              <Ionicons name="person-outline" size={24} color="#667eea" />
             </TouchableOpacity>
           </View>
-          <View style={styles.userGreeting}>
-            <Text style={styles.greetingText}>Welcome back!</Text>
-            <Text style={styles.userEmail}>{userProfile?.firstName || user?.email?.split('@')[0]}</Text>
-          </View>
         </View>
 
-        {/* BALANCE CARD SECTION */}
-        <View style={styles.balanceSection}>
-          <View style={[styles.balanceCard, { padding: getBalanceCardPadding() }]}>
-            <View style={styles.balanceTop}>
-              <View style={styles.balanceInfo}>
-                <Text style={styles.balanceLabel}>Available Balance</Text>
-                <Text style={[styles.balanceAmount, { fontSize: getBalanceAmountSize() }]}>${balance.toFixed(2)}</Text>
-              </View>
-              <TouchableOpacity style={styles.quickAddButton} onPress={() => setShowPaymentModal(true)}>
-                <Ionicons name="add-circle-outline" size={24} color="#fff" />
-                <Text style={styles.quickAddText}>Add Money</Text>
-              </TouchableOpacity>
+        {/* BALANCE CARD */}
+        <View style={styles.balanceCard}>
+          <View style={styles.balanceHeader}>
+            <Text style={styles.balanceLabel}>Total Balance</Text>
+            <TouchableOpacity style={styles.refreshButton} onPress={loadExpenses}>
+              <Ionicons name="refresh-outline" size={20} color="#667eea" />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.balanceAmount}>${balance.toFixed(2)}</Text>
+          <View style={styles.balanceStats}>
+            <View style={styles.statItem}>
+              <Text style={styles.statLabel}>Income</Text>
+              <Text style={styles.statValuePositive}>+${getTotalIncome().toFixed(2)}</Text>
             </View>
-            <View style={styles.balanceBottom}>
-              <View style={styles.balanceStat}>
-                <Text style={styles.statLabel}>Income</Text>
-                <Text style={[styles.statValue, styles.positiveBalance]}>
-                  ${(balance + totalExpenses).toFixed(2)}
-                </Text>
-              </View>
-              <View style={[styles.balanceStat, styles.balanceStatBorder]}>
-                <Text style={styles.statLabel}>Expenses</Text>
-                <Text style={[styles.statValue, styles.negativeBalance]}>
-                  ${totalExpenses.toFixed(2)}
-                </Text>
-              </View>
+            <View style={styles.statItem}>
+              <Text style={styles.statLabel}>Expenses</Text>
+              <Text style={styles.statValueNegative}>-${totalExpenses.toFixed(2)}</Text>
             </View>
           </View>
         </View>
 
-        {/* QUICK ACTIONS SECTION */}
+        {/* QUICK ACTIONS */}
         <View style={styles.quickActionsSection}>
-          <Text style={[styles.sectionTitle, { fontSize: getSectionTitleSize() }]}>Quick Actions</Text>
+          <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.quickActionsGrid}>
-            <TouchableOpacity style={[styles.quickActionCard, { width: getQuickActionSize() }]} onPress={() => setShowExpenseModal(true)}>
-              <View style={styles.quickActionIcon}>
-                <Ionicons name="add-outline" size={28} color="#fff" />
+            <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowExpenseModal(true)}>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#FF6B6B' }]}>
+                <Ionicons name="remove-outline" size={24} color="#fff" />
               </View>
               <Text style={styles.quickActionText}>Add Expense</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.quickActionCard, { width: getQuickActionSize() }]} onPress={() => setShowPaymentModal(true)}>
-              <View style={styles.quickActionIcon}>
-                <Ionicons name="wallet-outline" size={28} color="#fff" />
+            <TouchableOpacity style={styles.quickActionCard} onPress={() => setShowPaymentModal(true)}>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#4ECDC4' }]}>
+                <Ionicons name="add-outline" size={24} color="#fff" />
               </View>
               <Text style={styles.quickActionText}>Add Money</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.quickActionCard, { width: getQuickActionSize() }]} onPress={loadExpenses}>
-              <View style={styles.quickActionIcon}>
-                <Ionicons name="refresh-outline" size={28} color="#fff" />
+            <TouchableOpacity style={styles.quickActionCard} onPress={handleScanPay}>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#10B981' }]}>
+                <Ionicons name="qr-code-outline" size={24} color="#fff" />
               </View>
-              <Text style={styles.quickActionText}>Refresh</Text>
+              <Text style={styles.quickActionText}>Scan & Pay</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.quickActionCard}>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#8B5CF6' }]}>
+                <Ionicons name="bar-chart-outline" size={24} color="#fff" />
+              </View>
+              <Text style={styles.quickActionText}>Analytics</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* CHARTS SECTION */}
-        <View style={styles.chartsSection}>
-          <Text style={[styles.sectionTitle, { fontSize: getSectionTitleSize() }]}>Analytics</Text>
-          
-          {/* Pie Chart */}
-          {categoryData.length > 0 && (
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Expenses by Category</Text>
-              <PieChart
-                data={categoryData.map(cat => ({
-                  name: cat.name,
-                  amount: cat.amount,
-                  color: cat.color
-                }))}
-                width={width - 40}
-                height={getChartHeight()}
-                chartConfig={{
-                  color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
-                }}
-                accessor="amount"
-                backgroundColor="transparent"
-                paddingLeft="15"
-                center={[10, 10]}
-                absolute
-              />
-            </View>
-          )}
-
-          {/* Bar Chart */}
-          {monthlyData.labels.length > 0 && (
-            <View style={styles.chartCard}>
-              <Text style={styles.chartTitle}>Monthly Trends</Text>
-              <BarChart
-                data={monthlyData}
-                width={width - 40}
-                height={getChartHeight()}
-                chartConfig={{
-                  backgroundColor: 'transparent',
-                  backgroundGradientFrom: '#1E293B',
-                  backgroundGradientTo: '#1E293B',
-                  decimalPlaces: 0,
-                  color: (opacity = 1) => `rgba(255, 255, 255, ${opacity})`,
-                  style: {
-                    borderRadius: 16
-                  }
-                }}
-                style={styles.chartStyle}
-              />
-            </View>
-          )}
-        </View>
-
-        {/* RECENT TRANSACTIONS SECTION */}
+        {/* RECENT TRANSACTIONS */}
         <View style={styles.transactionsSection}>
           <View style={styles.transactionsHeader}>
-            <Text style={[styles.sectionTitle, { fontSize: getSectionTitleSize() }]}>Recent Transactions</Text>
-            <TouchableOpacity onPress={loadExpenses}>
-              <Ionicons name="refresh-outline" size={20} color="#fff" />
+            <Text style={styles.sectionTitle}>Recent Transactions</Text>
+            <TouchableOpacity>
+              <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
           </View>
           
-          {expenses.slice(0, 5).map(expense => (
-            <View key={expense.id} style={[styles.transactionCard, { paddingVertical: getTransactionPadding() }]}>
-              <View style={styles.transactionLeft}>
-                <View style={styles.transactionIcon}>
-                  <Text style={styles.transactionIconText}>
-                    {categories.find(cat => cat.id === expense.category)?.name?.split(' ')[0] || '📦'}
-                  </Text>
-                </View>
-                <View style={styles.transactionInfo}>
-                  <Text style={styles.transactionDescription}>{expense.description}</Text>
-                  <Text style={styles.transactionCategory}>
-                    {categories.find(cat => cat.id === expense.category)?.name || expense.category}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.transactionRight}>
-                <Text style={[
-                  styles.transactionAmount,
-                  expense.type === 'credit' ? styles.positiveAmount : styles.negativeAmount
-                ]}>
-                  {expense.type === 'credit' ? '+' : '-'}${expense.amount.toFixed(2)}
-                </Text>
-                <TouchableOpacity onPress={() => deleteExpense(expense.id)}>
-                  <Ionicons name="trash-outline" size={16} color="#FF6B6B" />
-                </TouchableOpacity>
-              </View>
+          {expenses.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
+              <Text style={styles.emptyStateText}>No transactions yet</Text>
+              <Text style={styles.emptyStateSubtext}>Add your first expense to get started</Text>
             </View>
-          ))}
+          ) : (
+            expenses.slice(0, 5).map((expense, index) => (
+              <View key={expense.id} style={styles.transactionItem}>
+                <View style={styles.transactionLeft}>
+                  <View style={[styles.transactionIcon, { backgroundColor: categories.find(c => c.id === expense.category)?.color + '20' }]}>
+                    <Text style={styles.transactionIconText}>
+                      {categories.find(c => c.id === expense.category)?.name?.split(' ')[0]}
+                    </Text>
+                  </View>
+                  <View>
+                    <Text style={styles.transactionDescription}>{expense.description}</Text>
+                    <Text style={styles.transactionDate}>{new Date(expense.date).toLocaleDateString()}</Text>
+                  </View>
+                </View>
+                <Text style={styles.transactionAmount}>-${expense.amount.toFixed(2)}</Text>
+              </View>
+            ))
+          )}
         </View>
 
+        {/* SPENDING OVERVIEW */}
+        <View style={styles.spendingSection}>
+          <Text style={styles.sectionTitle}>Spending Overview</Text>
+          <View style={styles.spendingCard}>
+            <Text style={styles.spendingLabel}>This Month</Text>
+            <Text style={styles.spendingAmount}>${totalExpenses.toFixed(2)}</Text>
+            <View style={styles.spendingBar}>
+              <View style={[styles.spendingProgress, { width: `${Math.min((totalExpenses / 2000) * 100, 100)}%` }]} />
+            </View>
+            <Text style={styles.spendingLimit}>Budget: $2,000</Text>
+          </View>
+        </View>
       </ScrollView>
 
       {/* ADD EXPENSE MODAL */}
@@ -531,11 +436,11 @@ const DashboardScreen = ({ navigation }) => {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowExpenseModal(false)}
       >
-        <LinearGradient colors={['#667eea', '#764ba2']} style={styles.modalGradient}>
+        <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Expense</Text>
             <TouchableOpacity onPress={() => setShowExpenseModal(false)}>
-              <Ionicons name="close-outline" size={28} color="#fff" />
+              <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
           
@@ -557,22 +462,21 @@ const DashboardScreen = ({ navigation }) => {
                 style={styles.input}
                 value={amount}
                 onChangeText={setAmount}
-                placeholder="Enter amount"
-                placeholderTextColor="#999"
+                placeholder="0.00"
                 keyboardType="numeric"
+                placeholderTextColor="#999"
               />
             </View>
             
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {categories.map(cat => (
+                {categories.map((cat) => (
                   <TouchableOpacity
                     key={cat.id}
                     style={[
                       styles.categoryChip,
-                      category === cat.id && styles.selectedCategoryChip,
-                      { backgroundColor: category === cat.id ? cat.color : '#2D3748' }
+                      category === cat.id && styles.categoryChipSelected
                     ]}
                     onPress={() => setCategory(cat.id)}
                   >
@@ -582,11 +486,11 @@ const DashboardScreen = ({ navigation }) => {
               </ScrollView>
             </View>
             
-            <TouchableOpacity style={styles.modalButton} onPress={addExpense}>
-              <Text style={styles.modalButtonText}>Add Expense</Text>
+            <TouchableOpacity style={styles.submitButton} onPress={addExpense} disabled={loading}>
+              <Text style={styles.submitButtonText}>Add Expense</Text>
             </TouchableOpacity>
           </ScrollView>
-        </LinearGradient>
+        </View>
       </Modal>
 
       {/* PAYMENT MODAL */}
@@ -596,59 +500,52 @@ const DashboardScreen = ({ navigation }) => {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowPaymentModal(false)}
       >
-        <LinearGradient colors={['#667eea', '#764ba2']} style={styles.modalGradient}>
+        <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Money</Text>
             <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
-              <Ionicons name="close-outline" size={28} color="#fff" />
+              <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
           
-          <ScrollView style={styles.modalContent}>
-            <View style={styles.paymentHeader}>
-              <View style={styles.paymentIcon}>
-                <Ionicons name="wallet-outline" size={48} color="#fff" />
-              </View>
-              <Text style={styles.paymentTitle}>Add Money to Wallet</Text>
-              <Text style={styles.paymentSubtitle}>Choose your preferred payment method</Text>
+          {paymentSuccess ? (
+            <View style={styles.successContainer}>
+              <Ionicons name="checkmark-circle" size={80} color="#10B981" />
+              <Text style={styles.successTitle}>Payment Successful!</Text>
+              <Text style={styles.successMessage}>${paymentAmount} added to your wallet</Text>
             </View>
-            
-            <View style={styles.paymentMethods}>
-              {paymentMethods.map(method => (
-                <TouchableOpacity
-                  key={method.id}
-                  style={[
-                    styles.paymentMethod,
-                    paymentMethod === method.id && styles.selectedPaymentMethod
-                  ]}
-                  onPress={() => setPaymentMethod(method.id)}
-                >
-                  <View style={styles.paymentMethodIcon}>
-                    <Text style={styles.paymentMethodEmoji}>{method.icon}</Text>
-                  </View>
-                  <View style={styles.paymentMethodInfo}>
-                    <Text style={styles.paymentMethodName}>{method.name}</Text>
-                    <Text style={styles.paymentMethodDesc}>
-                      {method.id === 'eSewa' && 'Fast and secure payment'}
-                      {method.id === 'Khalti' && 'Digital wallet solution'}
-                      {method.id === 'Bank' && 'Direct bank transfer'}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-            
-            <View style={styles.paymentInputContainer}>
+          ) : (
+            <ScrollView style={styles.modalContent}>
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Amount ($)</Text>
+                <Text style={styles.inputLabel}>Amount</Text>
                 <TextInput
                   style={styles.input}
                   value={paymentAmount}
                   onChangeText={setPaymentAmount}
-                  placeholder="Enter amount"
-                  placeholderTextColor="#999"
+                  placeholder="0.00"
                   keyboardType="numeric"
+                  placeholderTextColor="#999"
                 />
+              </View>
+              
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Payment Method</Text>
+                {paymentMethods.map((method) => (
+                  <TouchableOpacity
+                    key={method.id}
+                    style={[
+                      styles.paymentMethod,
+                      paymentMethod === method.id && styles.paymentMethodSelected
+                    ]}
+                    onPress={() => setPaymentMethod(method.id)}
+                  >
+                    <Text style={styles.paymentMethodIcon}>{method.icon}</Text>
+                    <Text style={styles.paymentMethodName}>{method.name}</Text>
+                    {paymentMethod === method.id && (
+                      <Ionicons name="checkmark" size={20} color="#667eea" />
+                    )}
+                  </TouchableOpacity>
+                ))}
               </View>
               
               <View style={styles.inputGroup}>
@@ -661,312 +558,866 @@ const DashboardScreen = ({ navigation }) => {
                   placeholderTextColor="#999"
                 />
               </View>
-            </View>
-            
-            <TouchableOpacity 
-              style={[styles.paymentButton, paymentProcessing && styles.paymentButtonDisabled]}
-              onPress={handlePayment}
-              disabled={paymentProcessing}
-            >
-              {paymentSuccess ? (
-                <View style={styles.successContainer}>
-                  <Ionicons name="checkmark-circle" size={24} color="#fff" />
-                  <Text style={styles.successTitle}>Payment Successful!</Text>
-                  <Text style={styles.successMessage}>Money added to your wallet</Text>
+              
+              <TouchableOpacity 
+                style={styles.submitButton} 
+                onPress={handlePayment} 
+                disabled={paymentProcessing || !paymentAmount}
+              >
+                <Text style={styles.submitButtonText}>
+                  {paymentProcessing ? 'Processing...' : `Add $${paymentAmount || '0.00'}`}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
+
+      {/* QR SCANNER MODAL */}
+      <Modal
+        visible={showScannerModal}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={closeScanner}
+      >
+        <View style={styles.scannerContainer}>
+          {scannerMode === 'scan' ? (
+            <>
+              <CameraView
+                style={styles.scannerCamera}
+                barcodeScannerSettings={{
+                  barcodeTypes: ['qr'],
+                }}
+                onBarcodeScanned={scannedData ? undefined : handleBarcodeScanned}
+              />
+              
+              <View style={styles.scannerOverlay}>
+                <View style={styles.scannerHeader}>
+                  <TouchableOpacity style={styles.scannerCloseButton} onPress={closeScanner}>
+                    <Ionicons name="close" size={24} color="#fff" />
+                  </TouchableOpacity>
+                  <Text style={styles.scannerTitle}>Scan QR Code</Text>
+                  <View style={styles.scannerPlaceholder} />
                 </View>
-              ) : (
-                <View style={styles.paymentButtonContent}>
-                  {paymentProcessing ? (
-                    <Text style={styles.paymentButtonText}>Processing...</Text>
-                  ) : (
-                    <Text style={styles.paymentButtonText}>
-                      Add ${paymentAmount || '0.00'} via {paymentMethod}
+                
+                <View style={styles.scannerFrame}>
+                  <View style={styles.scannerCorner} />
+                  <View style={[styles.scannerCorner, { transform: [{ rotate: '90deg' }], right: 0, left: undefined }]} />
+                  <View style={[styles.scannerCorner, { transform: [{ rotate: '180deg' }], bottom: 0, top: undefined }]} />
+                  <View style={[styles.scannerCorner, { transform: [{ rotate: '270deg' }], bottom: 0, right: 0, left: undefined, top: undefined }]} />
+                </View>
+                
+                <View style={styles.scannerBottomSection}>
+                  <Text style={styles.scannerInstruction}>
+                    Position QR code within the frame to scan
+                  </Text>
+                  
+                  <TouchableOpacity 
+                    style={styles.scannerModeButton} 
+                    onPress={() => setScannerMode('receive')}
+                  >
+                    <Ionicons name="qr-code" size={20} color="#fff" />
+                    <Text style={styles.scannerModeButtonText}>Show My QR Code</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </>
+          ) : (
+            <View style={styles.receiveContainer}>
+              <View style={styles.scannerHeader}>
+                <TouchableOpacity style={styles.scannerCloseButton} onPress={closeScanner}>
+                  <Ionicons name="close" size={24} color="#fff" />
+                </TouchableOpacity>
+                <Text style={styles.scannerTitle}>Receive Payment</Text>
+                <View style={styles.scannerPlaceholder} />
+              </View>
+              
+              <View style={styles.receiveContent}>
+                <View style={styles.qrCodeContainer}>
+                  <View style={styles.qrCodePlaceholder}>
+                    <QRCode
+                      value={generateUserQRData()}
+                      size={160}
+                      color="#000"
+                      backgroundColor="#fff"
+                      logoSize={30}
+                      logoBackgroundColor="#fff"
+                    />
+                    <Text style={styles.qrCodeText}>Your QR Code</Text>
+                    <Text style={styles.qrCodeSubtext}>
+                      {userProfile?.firstName} {userProfile?.lastName}
                     </Text>
-                  )}
+                    <Text style={styles.qrCodeEmail}>
+                      {userProfile?.email}
+                    </Text>
+                  </View>
                 </View>
-              )}
+                
+                <View style={styles.receiveInfo}>
+                  <Text style={styles.receiveTitle}>Share your QR code</Text>
+                  <Text style={styles.receiveDescription}>
+                    Show this QR code to someone to receive money directly to your Smart Wallet
+                  </Text>
+                </View>
+                
+                <TouchableOpacity 
+                  style={styles.scannerModeButton} 
+                  onPress={() => setScannerMode('scan')}
+                >
+                  <Ionicons name="camera-outline" size={20} color="#fff" />
+                  <Text style={styles.scannerModeButtonText}>Scan QR Code</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
+
+      {/* PROFILE MODAL */}
+      <Modal
+        visible={showProfileModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowProfileModal(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Profile</Text>
+            <TouchableOpacity onPress={() => setShowProfileModal(false)}>
+              <Ionicons name="close" size={24} color="#666" />
+            </TouchableOpacity>
+          </View>
+          
+          <ScrollView style={styles.modalContent}>
+            {/* Profile Header */}
+            <View style={styles.profileHeader}>
+              <View style={styles.profileAvatar}>
+                <Ionicons name="person" size={40} color="#fff" />
+              </View>
+              <Text style={styles.profileName}>
+                {userProfile?.firstName} {userProfile?.lastName}
+              </Text>
+              <Text style={styles.profileEmail}>{userProfile?.email}</Text>
+            </View>
+
+            {/* Profile Information */}
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Account Information</Text>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>First Name</Text>
+                <Text style={styles.profileInfoValue}>{userProfile?.firstName || 'Not set'}</Text>
+              </View>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Middle Name</Text>
+                <Text style={styles.profileInfoValue}>{userProfile?.middleName || 'Not set'}</Text>
+              </View>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Last Name</Text>
+                <Text style={styles.profileInfoValue}>{userProfile?.lastName || 'Not set'}</Text>
+              </View>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Email</Text>
+                <Text style={styles.profileInfoValue}>{userProfile?.email || 'Not set'}</Text>
+              </View>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Phone Number</Text>
+                <Text style={styles.profileInfoValue}>{userProfile?.phoneNumber || 'Not set'}</Text>
+              </View>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Member Since</Text>
+                <Text style={styles.profileInfoValue}>
+                  {userProfile?.createdAt ? 
+                    new Date(userProfile.createdAt).toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric'
+                    }) : 
+                    'Loading...'
+                  }
+                </Text>
+              </View>
+            </View>
+
+            {/* Account Stats */}
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Account Statistics</Text>
+              
+              <View style={styles.statsGrid}>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{expenses.length}</Text>
+                  <Text style={styles.statLabel}>Transactions</Text>
+                </View>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{categories.length}</Text>
+                  <Text style={styles.statLabel}>Categories</Text>
+                </View>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{paymentMethods.length}</Text>
+                  <Text style={styles.statLabel}>Payment Methods</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Logout Button */}
+            <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+              <Ionicons name="log-out-outline" size={20} color="#fff" />
+              <Text style={styles.logoutButtonText}>Log Out</Text>
             </TouchableOpacity>
           </ScrollView>
-        </LinearGradient>
+        </View>
       </Modal>
-    </LinearGradient>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  gradient: {
-    flex: 1,
-  },
   container: {
     flex: 1,
-    paddingHorizontal: 20,
+    backgroundColor: '#F8F9FF', // Light purple tint
+  },
+  scrollView: {
+    flex: 1,
+    backgroundColor: '#F8F9FF',
   },
   
-  // HEADER SECTION
-  headerSection: {
-    paddingTop: 50,
-    paddingBottom: 20,
+  // Header Styles
+  header: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 30,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 5,
+    borderLeftWidth: 3,
+    borderLeftColor: '#667eea',
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
   },
-  headerLeft: {
-    flex: 1,
+  greeting: {
+    fontSize: 14,
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
   },
-  appTitle: {
-    fontSize: 32,
+  userName: {
+    fontSize: 24,
     fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 4,
+    color: '#1F2937',
+    fontFamily: 'System',
+    marginTop: 4,
   },
-  appSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
+  profileButton: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#F0F4FF', // Light purple
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#667eea',
   },
-  logoutButton: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 12,
-    padding: 8,
-  },
-  userGreeting: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 16,
-    padding: 16,
-  },
-  greetingText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#fff',
-    marginBottom: 4,
-  },
-  userEmail: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
-  },
-
-  // BALANCE SECTION
-  balanceSection: {
-    marginBottom: 24,
-  },
+  
+  // Balance Card
   balanceCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: '#fff',
+    margin: 20,
+    padding: 25,
     borderRadius: 20,
-    padding: 20,
-    backdropFilter: 'blur(10px)',
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 15,
+    elevation: 8,
+    borderTopWidth: 4,
+    borderTopColor: '#667eea',
   },
-  balanceTop: {
+  balanceHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  balanceInfo: {
-    flex: 1,
+    marginBottom: 15,
   },
   balanceLabel: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.7)',
-    marginBottom: 4,
+    fontSize: 16,
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
+  },
+  refreshButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F0F4FF', // Light purple
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   balanceAmount: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#fff',
+    color: '#1F2937',
+    fontFamily: 'System',
+    marginBottom: 20,
   },
-  quickAddButton: {
-    backgroundColor: '#4ADE80',
-    borderRadius: 12,
+  balanceStats: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  statItem: {
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  quickAddText: {
-    color: '#fff',
-    fontWeight: '600',
-    marginLeft: 8,
-  },
-  balanceBottom: {
-    flexDirection: 'row',
-  },
-  balanceStat: {
-    flex: 1,
-  },
-  balanceStatBorder: {
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(255, 255, 255, 0.2)',
-    paddingLeft: 20,
   },
   statLabel: {
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
     marginBottom: 4,
   },
-  statValue: {
-    fontSize: 18,
+  statValuePositive: {
+    fontSize: 16,
     fontWeight: '600',
+    color: '#10B981',
+    fontFamily: 'System',
   },
-  positiveBalance: {
-    color: '#4ADE80',
+  statValueNegative: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#EF4444',
+    fontFamily: 'System',
   },
-  negativeBalance: {
-    color: '#FF6B6B',
-  },
-
-  // QUICK ACTIONS SECTION
+  
+  // Quick Actions
   quickActionsSection: {
-    marginBottom: 24,
+    paddingHorizontal: 20,
+    marginBottom: 25,
   },
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 16,
-    elevation: 10,
+    color: '#667eea', // Purple accent
+    fontFamily: 'System',
+    marginBottom: 15,
   },
-  paymentHeader: {
+  quickActionsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 15,
+  },
+  quickActionCard: {
+    flex: 1,
+    backgroundColor: '#fff',
+    padding: 20,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#F0F4FF',
+  },
+  quickActionIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#667eea',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  quickActionText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#667eea', // Purple accent
+    fontFamily: 'System',
+    textAlign: 'center',
+  },
+  
+  // Transactions
+  transactionsSection: {
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginBottom: 25,
+    borderRadius: 20,
+    padding: 20,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+    borderLeftWidth: 3,
+    borderLeftColor: '#667eea',
+  },
+  transactionsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 15,
+  },
+  seeAllText: {
+    fontSize: 14,
+    color: '#667eea', // Purple accent
+    fontWeight: '600',
+    fontFamily: 'System',
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyStateText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
+    marginTop: 10,
+  },
+  emptyStateSubtext: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    fontFamily: 'System',
+    marginTop: 4,
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F4FF', // Light purple
+  },
+  transactionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  transactionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F0F4FF', // Light purple
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  transactionIconText: {
+    fontSize: 16,
+  },
+  transactionDescription: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1F2937',
+    fontFamily: 'System',
+  },
+  transactionDate: {
+    fontSize: 12,
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
+    marginTop: 2,
+  },
+  transactionAmount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#EF4444',
+    fontFamily: 'System',
+  },
+  
+  // Spending Overview
+  spendingSection: {
+    paddingHorizontal: 20,
     marginBottom: 25,
   },
-  paymentHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
+  spendingCard: {
+    backgroundColor: '#fff',
+    padding: 20,
+    borderRadius: 16,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#F0F4FF',
   },
-  paymentIcon: {
-    backgroundColor: '#f8f9fa',
-    borderRadius: 12,
-    padding: 10,
-    marginRight: 15,
-  },
-  paymentHeaderText: {
-    flex: 1,
-  },
-  paymentTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 2,
-  },
-  paymentSubtitle: {
+  spendingLabel: {
     fontSize: 14,
-    color: '#666',
-  },
-  paymentMethods: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 30,
-  },
-  paymentMethod: {
-    alignItems: 'center',
-    padding: 15,
-    borderRadius: 15,
-    backgroundColor: '#f8f9fa',
-    borderWidth: 2,
-    borderColor: '#e9ecef',
-    minWidth: 80,
-  },
-  selectedPaymentMethod: {
-    backgroundColor: '#667eea',
-    borderColor: '#667eea',
-  },
-  paymentMethodIcon: {
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
     marginBottom: 8,
   },
-  paymentMethodEmoji: {
+  spendingAmount: {
     fontSize: 24,
-  },
-  paymentMethodName: {
-    fontSize: 12,
     fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 2,
+    color: '#1F2937',
+    fontFamily: 'System',
+    marginBottom: 15,
   },
-  paymentMethodDesc: {
-    fontSize: 10,
-    color: '#666',
+  spendingBar: {
+    height: 8,
+    backgroundColor: '#F0F4FF', // Light purple
+    borderRadius: 4,
+    marginBottom: 8,
   },
-  paymentInputContainer: {
-    marginBottom: 30,
+  spendingProgress: {
+    height: '100%',
+    backgroundColor: '#667eea',
+    borderRadius: 4,
+  },
+  spendingLimit: {
+    fontSize: 12,
+    color: '#8B5CF6', // Purple accent
+    fontFamily: 'System',
+  },
+  
+  // Modal Styles
+  modalContainer: {
+    flex: 1,
+    backgroundColor: '#F8F9FF', // Light purple tint
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F4FF', // Light purple
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#667eea', // Purple accent
+  },
+  modalContent: {
+    flex: 1,
+    padding: 20,
   },
   inputGroup: {
     marginBottom: 20,
   },
   inputLabel: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#667eea', // Purple accent
     marginBottom: 8,
   },
-  paymentInput: {
-    borderWidth: 2,
-    borderColor: '#e9ecef',
-    borderRadius: 10,
-    padding: 15,
+  input: {
+    borderWidth: 1,
+    borderColor: '#F0F4FF', // Light purple
+    borderRadius: 12,
+    padding: 16,
     fontSize: 16,
-    color: '#333',
+    color: '#1F2937',
+    backgroundColor: '#fff',
   },
-  paymentButton: {
+  categoryChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F0F4FF', // Light purple
+    marginRight: 10,
+  },
+  categoryChipSelected: {
     backgroundColor: '#667eea',
-    borderRadius: 15,
-    paddingVertical: 18,
-    alignItems: 'center',
-    marginBottom: 20,
   },
-  paymentProcessing: {
+  categoryChipText: {
+    fontSize: 14,
+    color: '#667eea', // Purple accent
+  },
+  paymentMethod: {
     flexDirection: 'row',
     alignItems: 'center',
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#F8F9FF', // Light purple
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#F0F4FF', // Light purple
   },
-  paymentButtonContent: {
-    flexDirection: 'row',
+  paymentMethodSelected: {
+    borderColor: '#667eea',
+    backgroundColor: '#F0F4FF', // Light purple
+  },
+  paymentMethodIcon: {
+    fontSize: 20,
+    marginRight: 12,
+  },
+  paymentMethodName: {
+    flex: 1,
+    fontSize: 16,
+    color: '#1F2937',
+  },
+  submitButton: {
+    backgroundColor: '#667eea',
+    padding: 16,
+    borderRadius: 12,
     alignItems: 'center',
+    marginTop: 20,
   },
-  paymentButtonText: {
+  submitButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
-    marginLeft: 10,
   },
   successContainer: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
-    padding: 30,
-  },
-  successIcon: {
-    marginBottom: 20,
+    padding: 40,
   },
   successTitle: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 10,
+    color: '#667eea', // Purple accent
+    marginTop: 20,
   },
   successMessage: {
     fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
-    marginBottom: 5,
+    color: '#8B5CF6', // Purple accent
+    marginTop: 8,
   },
-  successSubMessage: {
-    fontSize: 12,
-    color: '#999',
-    textAlign: 'center',
-    marginBottom: 20,
+  
+  // QR Scanner Styles
+  scannerContainer: {
+    flex: 1,
+    backgroundColor: '#000',
   },
-  doneButton: {
-    backgroundColor: '#4CAF50',
-    borderRadius: 15,
+  scannerCamera: {
+    flex: 1,
+  },
+  scannerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 50,
+    paddingBottom: 100,
+  },
+  scannerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 20,
+  },
+  scannerCloseButton: {
+    padding: 10,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderRadius: 20,
+  },
+  scannerTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  scannerPlaceholder: {
+    width: 40,
+  },
+  scannerFrame: {
+    width: 250,
+    height: 250,
+    position: 'relative',
+  },
+  scannerCorner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: 30,
+    height: 30,
+    borderTopWidth: 3,
+    borderLeftWidth: 3,
+    borderColor: '#10B981',
+  },
+  scannerInstruction: {
+    fontSize: 16,
+    color: '#fff',
+    textAlign: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  scannerBottomSection: {
+    alignItems: 'center',
+    paddingBottom: 50,
+  },
+  scannerModeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#667eea',
+    paddingHorizontal: 20,
     paddingVertical: 12,
+    borderRadius: 25,
+    marginTop: 20,
+  },
+  scannerModeButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  
+  // Receive Mode Styles
+  receiveContainer: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  receiveContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 30,
   },
-  doneButtonText: {
+  qrCodeContainer: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  qrCodePlaceholder: {
+    width: 200,
+    height: 200,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  qrCodeText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1F2937',
+    marginTop: 10,
+  },
+  qrCodeSubtext: {
+    fontSize: 16,
+    color: '#667eea',
+    fontWeight: '600',
+    marginTop: 5,
+  },
+  qrCodeEmail: {
+    fontSize: 12,
+    color: '#8B5CF6',
+    marginTop: 3,
+  },
+  receiveInfo: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  receiveTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 10,
+  },
+  receiveDescription: {
+    fontSize: 14,
+    color: '#ccc',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  
+  // Profile Modal Styles
+  profileHeader: {
+    alignItems: 'center',
+    paddingVertical: 30,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F4FF',
+  },
+  profileAvatar: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#667eea',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 15,
+  },
+  profileName: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#1F2937',
+    marginBottom: 5,
+  },
+  profileEmail: {
+    fontSize: 14,
+    color: '#8B5CF6',
+  },
+  profileSection: {
+    paddingVertical: 20,
+  },
+  profileSectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#667eea',
+    marginBottom: 15,
+  },
+  profileInfoItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F4FF',
+  },
+  profileInfoLabel: {
+    fontSize: 14,
+    color: '#8B5CF6',
+    fontWeight: '600',
+  },
+  profileInfoValue: {
+    fontSize: 14,
+    color: '#1F2937',
+    fontWeight: '500',
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 15,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: '#F0F4FF',
+    padding: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  statNumber: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#667eea',
+    marginBottom: 5,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#EF4444',
+    padding: 16,
+    borderRadius: 12,
+    marginTop: 20,
+    marginBottom: 40,
+  },
+  logoutButtonText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+    marginLeft: 8,
   },
 });
 
