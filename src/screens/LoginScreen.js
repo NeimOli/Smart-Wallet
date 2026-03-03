@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, doc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
@@ -225,42 +225,31 @@ const LoginScreen = ({ navigation }) => {
             const userData = userSnapshot.docs[0].data();
             console.log('LoginScreen: Found user data for biometric login:', userData.email);
             
-            // Since user has enabled biometrics from profile, we need to authenticate with Firebase
-            // For demo purposes, we'll set a temporary password and authenticate
-            
-            // Set a temporary password for biometric login
-            const tempPassword = 'biometricTempPass' + Date.now();
-            
-            try {
-              // Update user password in Firebase
-              const userDoc = userSnapshot.docs[0];
-              await updatePassword(auth.currentUser, tempPassword);
-              
-              console.log('LoginScreen: Updated user password for biometric login');
-              
-              // Now authenticate with the temporary password
-              await signInWithEmailAndPassword(auth, savedCredentials.email, tempPassword);
-              
-              console.log('LoginScreen: Firebase authentication completed for biometric login');
-              Alert.alert(
-                'Biometric Login Successful',
-                'Welcome back to Smart Wallet!',
-                [
-                  {
-                    text: 'Continue to Dashboard',
-                    onPress: () => {
-                      console.log('LoginScreen: User confirmed biometric login completion');
-                      Alert.alert('Success', 'You are now logged in to your Dashboard!');
-                      setLoading(false);
-                    }
+            // Since user has enabled biometrics from profile, we navigate directly to Dashboard
+            // Pass user data to Dashboard for loading profile and expenses
+            Alert.alert(
+              'Biometric Login Successful',
+              'Welcome back to Smart Wallet!',
+              [
+                {
+                  text: 'Continue',
+                  onPress: () => {
+                    console.log('LoginScreen: Biometric login completed - navigating to Dashboard');
+                    setLoading(false);
+                    
+                    // Navigate directly to Dashboard screen with user data
+                    navigation.replace('Dashboard', { 
+                      biometricUser: {
+                        email: savedCredentials.email,
+                        uid: userData.uid, // Use the actual UID from Firestore
+                        displayName: userData.displayName || 'User',
+                        isBiometricLogin: true
+                      }
+                    });
                   }
-                ]
-              );
-            } catch (error) {
-              console.error('LoginScreen: Error updating password for biometric login:', error);
-              Alert.alert('Error', 'Failed to complete biometric login. Please try again.');
-              setLoading(false);
-            }
+                }
+              ]
+            );
           } else {
             console.log('LoginScreen: User not found in Firestore for biometric login');
             Alert.alert('Error', 'User account not found. Please login with email and password.');

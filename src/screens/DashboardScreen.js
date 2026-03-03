@@ -28,7 +28,7 @@ import {
 import { auth, db } from '../firebase/config';
 import notificationService from '../utils/notifications';
 
-const DashboardScreen = ({ navigation }) => {
+const DashboardScreen = ({ navigation, route }) => {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [expenses, setExpenses] = useState([]);
@@ -37,7 +37,16 @@ const DashboardScreen = ({ navigation }) => {
   const [category, setCategory] = useState('Food');
   const [loading, setLoading] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showQRModal, setShowQRModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [qrCodeData, setQrCodeData] = useState('');
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnrolled, setBiometricEnrolled] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [isBiometricLogin, setIsBiometricLogin] = useState(false);
+  
+  // Payment states
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('eSewa');
@@ -48,13 +57,7 @@ const DashboardScreen = ({ navigation }) => {
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [cameraPermission, setCameraPermission] = useState(null);
   const [scannedData, setScannedData] = useState(null);
-  const [showProfileModal, setShowProfileModal] = useState(false);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
-  
-  // Biometric states
-  const [biometricSupported, setBiometricSupported] = useState(false);
-  const [biometricEnrolled, setBiometricEnrolled] = useState(false);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
 
   const categories = [
     { id: 'Food', name: '🍔 Food', color: '#FF6B6B' },
@@ -73,15 +76,36 @@ const DashboardScreen = ({ navigation }) => {
   ];
 
   useEffect(() => {
-    loadUserProfile();
-    loadExpenses();
+    // Check if this is a biometric login
+    if (route.params?.biometricUser) {
+      console.log('DashboardScreen: Biometric login detected', route.params.biometricUser);
+      setIsBiometricLogin(true);
+      setUser(route.params.biometricUser);
+      
+      // Load user profile using biometric user data
+      loadUserProfile(route.params.biometricUser);
+      loadExpenses(route.params.biometricUser);
+    } else {
+      // Regular Firebase login
+      loadUserProfile();
+      loadExpenses();
+    }
   }, []);
 
-  const loadUserProfile = async () => {
+  const loadUserProfile = async (biometricUser = null) => {
     try {
+      // Use biometric user data if available, otherwise use Firebase auth
+      const userEmail = biometricUser?.email || auth.currentUser?.email;
+      const userId = biometricUser?.uid || auth.currentUser?.uid;
+      
+      if (!userEmail) {
+        console.error('DashboardScreen: No user email available for profile loading');
+        return;
+      }
+      
       const usersQuery = query(
         collection(db, 'users'),
-        where('email', '==', auth.currentUser?.email)
+        where('email', '==', userEmail)
       );
       const userSnapshot = await getDocs(usersQuery);
       
@@ -121,18 +145,12 @@ const DashboardScreen = ({ navigation }) => {
         }
         
         setUserProfile(userData);
-        setUser(auth.currentUser);
+        setUser(biometricUser || auth.currentUser);
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
     }
   };
-
-  // Check biometric support and load user's biometric settings
-  useEffect(() => {
-    checkBiometricSupport();
-    loadBiometricSettings();
-  }, [userProfile]);
 
   const checkBiometricSupport = async () => {
     try {
@@ -251,15 +269,24 @@ const DashboardScreen = ({ navigation }) => {
     }
   };
 
-  const loadExpenses = async () => {
+  const loadExpenses = async (biometricUser = null) => {
     try {
       setLoading(true);
+      
+      // Use biometric user data if available, otherwise use Firebase auth
+      const userId = biometricUser?.uid || auth.currentUser?.uid;
+      
+      if (!userId) {
+        console.error('DashboardScreen: No user ID available for expenses loading');
+        setLoading(false);
+        return;
+      }
       
       // Temporary workaround: Get all transactions and filter client-side
       // This avoids the need for a composite index
       const expensesQuery = query(
         collection(db, 'transactions'),
-        where('userId', '==', auth.currentUser?.uid)
+        where('userId', '==', userId)
       );
       const expenseSnapshot = await getDocs(expensesQuery);
       
