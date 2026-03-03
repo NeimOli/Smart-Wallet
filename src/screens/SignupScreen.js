@@ -29,12 +29,38 @@ const SignupScreen = ({ navigation }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const showTermsAndConditions = () => {
+    Alert.alert(
+      'Terms and Conditions',
+      'Smart Wallet Terms and Conditions\n\n' +
+      '1. Account Security: You are responsible for maintaining the confidentiality of your account credentials.\n\n' +
+      '2. Data Privacy: We collect and process your personal information in accordance with our Privacy Policy.\n\n' +
+      '3. Transaction Accuracy: You are responsible for ensuring the accuracy of all transactions.\n\n' +
+      '4. Prohibited Activities: Use of this service for illegal activities is strictly prohibited.\n\n' +
+      '5. Service Availability: We strive to maintain service availability but cannot guarantee 100% uptime.\n\n' +
+      '6. Limitation of Liability: Our liability is limited to the extent permitted by law.\n\n' +
+      '7. Terms Modification: We reserve the right to modify these terms at any time.\n\n' +
+      'By using Smart Wallet, you agree to these terms and conditions.',
+      [
+        { text: 'Decline', style: 'cancel' },
+        { text: 'Accept', onPress: () => setAcceptedTerms(true) }
+      ]
+    );
+  };
 
   const handleSignup = async () => {
     // Validation
     if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
       Alert.alert('Error', 'Please fill in all required fields');
+      return;
+    }
+
+    // Terms and conditions validation
+    if (!acceptedTerms) {
+      Alert.alert('Error', 'Please accept the Terms and Conditions to continue');
       return;
     }
 
@@ -45,10 +71,12 @@ const SignupScreen = ({ navigation }) => {
       return;
     }
 
-    // Phone number validation (basic validation for 10-15 digits)
-    const phoneRegex = /^\+?[\d\s\-\(\)]{10,15}$/;
-    if (!phoneRegex.test(phoneNumber.replace(/\s/g, ''))) {
-      Alert.alert('Error', 'Please enter a valid phone number');
+    // Phone number validation (Nepal phone number format)
+    const nepalPhoneRegex = /^(?:\+977|977)?[9][6-9]\d{8}$/;
+    const cleanPhone = phoneNumber.replace(/\s/g, '').replace(/[-\(\)]/g, '');
+    
+    if (!nepalPhoneRegex.test(cleanPhone)) {
+      Alert.alert('Error', 'Please enter a valid Nepal phone number (e.g., 98XXXXXXXX or +97798XXXXXXXX)');
       return;
     }
 
@@ -71,18 +99,31 @@ const SignupScreen = ({ navigation }) => {
       const user = userCredential.user;
 
       // Save user data to Firestore
+      // Format phone number to standard Nepal format (+97798XXXXXXXX)
+      const cleanPhone = phoneNumber.replace(/\s/g, '').replace(/[-\(\)]/g, '');
+      let formattedPhone = cleanPhone;
+      
+      if (cleanPhone.startsWith('9') && cleanPhone.length === 10) {
+        formattedPhone = '+977' + cleanPhone;
+      } else if (cleanPhone.startsWith('977') && cleanPhone.length === 12) {
+        formattedPhone = '+977' + cleanPhone.substring(3);
+      } else if (cleanPhone.startsWith('+977') && cleanPhone.length === 13) {
+        formattedPhone = cleanPhone;
+      }
+      
       await addDoc(collection(db, 'users'), {
         uid: user.uid,
         firstName: firstName.trim(),
         middleName: middleName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: formattedPhone,
         createdAt: new Date()
       });
 
       Alert.alert('Success', 'Account created successfully!');
-      navigation.replace('Login');
+      // Navigate directly to Dashboard since user is already logged in
+      navigation.replace('Dashboard');
     } catch (error) {
       Alert.alert('Error', error.message);
     } finally {
@@ -157,12 +198,13 @@ const SignupScreen = ({ navigation }) => {
               <Ionicons name="call" size={20} color="#fff" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Phone Number"
+                placeholder="Phone Number (98XXXXXXXX)"
                 placeholderTextColor="rgba(255,255,255,0.7)"
                 value={phoneNumber}
                 onChangeText={setPhoneNumber}
                 keyboardType="phone-pad"
                 autoCapitalize="none"
+                maxLength={15} // Limit for Nepal numbers with country code
               />
             </View>
 
@@ -194,6 +236,24 @@ const SignupScreen = ({ navigation }) => {
               <TouchableOpacity style={styles.eyeIcon} onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
                 <Ionicons name={showConfirmPassword ? "eye-off" : "eye"} size={20} color="#fff" />
               </TouchableOpacity>
+            </View>
+
+            {/* Terms and Conditions */}
+            <View style={styles.termsContainer}>
+              <TouchableOpacity 
+                style={styles.checkboxContainer} 
+                onPress={() => setAcceptedTerms(!acceptedTerms)}
+              >
+                <View style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}>
+                  {acceptedTerms && <Ionicons name="checkmark" size={16} color="#fff" />}
+                </View>
+              </TouchableOpacity>
+              <Text style={styles.termsText}>
+                I agree to the{' '}
+                <Text style={styles.termsLink} onPress={showTermsAndConditions}>
+                  Terms and Conditions
+                </Text>
+              </Text>
             </View>
 
             <TouchableOpacity style={styles.authButton} onPress={handleSignup} disabled={loading}>
@@ -306,6 +366,42 @@ const styles = StyleSheet.create({
   switchLink: {
     color: '#fff',
     fontSize: 14,
+    fontWeight: 'bold',
+    textDecorationLine: 'underline',
+  },
+  // Terms and Conditions Styles
+  termsContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginVertical: 15,
+    paddingHorizontal: 5,
+  },
+  checkboxContainer: {
+    marginRight: 10,
+    marginTop: 2,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: '#667eea',
+    borderColor: '#667eea',
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.9)',
+    lineHeight: 20,
+  },
+  termsLink: {
+    fontSize: 14,
+    color: '#667eea',
     fontWeight: 'bold',
     textDecorationLine: 'underline',
   },

@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
     addDoc,
     collection,
+    doc,
     getDocs,
     query,
+    setDoc,
     where
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
@@ -47,6 +50,11 @@ const DashboardScreen = ({ navigation }) => {
   const [scannedData, setScannedData] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
+  
+  // Biometric states
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnrolled, setBiometricEnrolled] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
 
   const categories = [
     { id: 'Food', name: '🍔 Food', color: '#FF6B6B' },
@@ -81,9 +89,35 @@ const DashboardScreen = ({ navigation }) => {
         const userData = userSnapshot.docs[0].data();
         const userDoc = userSnapshot.docs[0];
         
+        console.log('DashboardScreen: Raw user data:', userData);
+        console.log('DashboardScreen: Document metadata:', userDoc.metadata);
+        
         // Add createdAt from the document metadata if not in the data
-        if (!userData.createdAt && userDoc.metadata.creationTime) {
-          userData.createdAt = userDoc.metadata.creationTime;
+        if (!userData.createdAt) {
+          if (userDoc.metadata.creationTime) {
+            // Firebase metadata.creationTime is a string, convert it properly
+            const metadataDate = new Date(userDoc.metadata.creationTime);
+            if (!isNaN(metadataDate.getTime())) {
+              userData.createdAt = metadataDate.toISOString();
+              console.log('DashboardScreen: Using metadata creationTime (converted):', userData.createdAt);
+            } else {
+              // Fallback to current date if metadata is invalid
+              userData.createdAt = new Date().toISOString();
+              console.log('DashboardScreen: Invalid metadata date, using current date:', userData.createdAt);
+            }
+          } else {
+            // Fallback to current date if no creation time available
+            userData.createdAt = new Date().toISOString();
+            console.log('DashboardScreen: No metadata creationTime, using current date:', userData.createdAt);
+          }
+        } else {
+          console.log('DashboardScreen: Using existing createdAt:', userData.createdAt);
+          // Ensure existing createdAt is a valid ISO string
+          const existingDate = new Date(userData.createdAt);
+          if (isNaN(existingDate.getTime())) {
+            userData.createdAt = new Date().toISOString();
+            console.log('DashboardScreen: Invalid existing date, using current date:', userData.createdAt);
+          }
         }
         
         setUserProfile(userData);
@@ -91,6 +125,129 @@ const DashboardScreen = ({ navigation }) => {
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
+    }
+  };
+
+  // Check biometric support and load user's biometric settings
+  useEffect(() => {
+    checkBiometricSupport();
+    loadBiometricSettings();
+  }, [userProfile]);
+
+  const checkBiometricSupport = async () => {
+    try {
+      const compatible = await LocalAuthentication.hasHardwareAsync();
+      console.log('DashboardScreen: Biometric hardware compatible:', compatible);
+      
+      if (compatible) {
+        const enrolled = await LocalAuthentication.isEnrolledAsync();
+        console.log('DashboardScreen: Biometric enrolled:', enrolled);
+        setBiometricSupported(true);
+        setBiometricEnrolled(enrolled);
+      } else {
+        setBiometricSupported(false);
+        setBiometricEnrolled(false);
+      }
+    } catch (error) {
+      console.error('DashboardScreen: Error checking biometric support:', error);
+      setBiometricSupported(false);
+      setBiometricEnrolled(false);
+    }
+  };
+
+  const loadBiometricSettings = async () => {
+    if (userProfile) {
+      setBiometricEnabled(userProfile.biometricLoginEnabled || false);
+    }
+  };
+
+  const toggleBiometricLogin = async () => {
+    if (!biometricSupported || !biometricEnrolled) {
+      Alert.alert('Not Available', 'Biometric authentication is not available on this device');
+      return;
+    }
+
+    try {
+      if (biometricEnabled) {
+        // Disable biometric login
+        await disableBiometricLogin();
+      } else {
+        // Enable biometric login
+        await enableBiometricLogin();
+      }
+    } catch (error) {
+      console.error('DashboardScreen: Error toggling biometric login:', error);
+      Alert.alert('Error', 'Failed to update biometric settings');
+    }
+  };
+
+  const enableBiometricLogin = async () => {
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Enable biometric login for Smart Wallet',
+      fallbackLabel: 'Cancel',
+      cancelLabel: 'Cancel',
+    });
+
+    if (result.success) {
+      // Update Firestore with biometric enabled
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('email', '==', userProfile.email)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (!userSnapshot.empty) {
+        const userDoc = userSnapshot.docs[0];
+        await setDoc(doc(db, 'users', userDoc.id), {
+          ...userDoc.data(),
+          biometricLoginEnabled: true,
+          biometricEnabledAt: new Date()
+        }, { merge: true });
+        
+        setBiometricEnabled(true);
+        setUserProfile({
+          ...userProfile,
+          biometricLoginEnabled: true,
+          biometricEnabledAt: new Date()
+        });
+        
+        Alert.alert('Success', 'Biometric login has been enabled for your account');
+      }
+    }
+  };
+
+  const disableBiometricLogin = async () => {
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Disable biometric login for Smart Wallet',
+      fallbackLabel: 'Cancel',
+      cancelLabel: 'Cancel',
+    });
+
+    if (result.success) {
+      // Update Firestore with biometric disabled
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('email', '==', userProfile.email)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (!userSnapshot.empty) {
+        const userDoc = userSnapshot.docs[0];
+        await setDoc(doc(db, 'users', userDoc.id), {
+          ...userDoc.data(),
+          biometricLoginEnabled: false,
+          biometricDisabledAt: new Date()
+        }, { merge: true });
+        
+        setBiometricEnabled(false);
+        setUserProfile({
+          ...userProfile,
+          biometricLoginEnabled: false,
+          biometricDisabledAt: new Date()
+        });
+        
+        Alert.alert('Success', 'Biometric login has been disabled for your account');
+      }
     }
   };
 
@@ -635,20 +792,15 @@ const DashboardScreen = ({ navigation }) => {
               <View style={styles.receiveContent}>
                 <View style={styles.qrCodeContainer}>
                   <View style={styles.qrCodePlaceholder}>
-                    <QRCode
-                      value={generateUserQRData()}
-                      size={160}
-                      color="#000"
-                      backgroundColor="#fff"
-                      logoSize={30}
-                      logoBackgroundColor="#fff"
-                    />
+                    <View style={styles.qrCodeIconContainer}>
+                      <Ionicons name="qr-code" size={60} color="#667eea" />
+                    </View>
                     <Text style={styles.qrCodeText}>Your QR Code</Text>
                     <Text style={styles.qrCodeSubtext}>
                       {userProfile?.firstName} {userProfile?.lastName}
                     </Text>
-                    <Text style={styles.qrCodeEmail}>
-                      {userProfile?.email}
+                    <Text style={styles.qrCodePhone}>
+                      {userProfile?.phoneNumber || 'No phone number'}
                     </Text>
                   </View>
                 </View>
@@ -732,17 +884,87 @@ const DashboardScreen = ({ navigation }) => {
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>Member Since</Text>
                 <Text style={styles.profileInfoValue}>
-                  {userProfile?.createdAt ? 
-                    new Date(userProfile.createdAt).toLocaleDateString('en-US', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric'
-                    }) : 
-                    'Loading...'
-                  }
+                  {(() => {
+                    console.log('DashboardScreen: Rendering Member Since - userProfile:', userProfile);
+                    console.log('DashboardScreen: createdAt value:', userProfile?.createdAt);
+                    
+                    if (userProfile?.createdAt) {
+                      try {
+                        const date = new Date(userProfile.createdAt);
+                        console.log('DashboardScreen: Created date object:', date);
+                        console.log('DashboardScreen: Is valid date:', !isNaN(date.getTime()));
+                        
+                        if (!isNaN(date.getTime())) {
+                          const formatted = date.toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'long',
+                            day: 'numeric'
+                          });
+                          console.log('DashboardScreen: Final formatted date:', formatted);
+                          return formatted;
+                        } else {
+                          console.log('DashboardScreen: Invalid date object, using fallback');
+                          return 'Date not available';
+                        }
+                      } catch (error) {
+                        console.error('DashboardScreen: Error formatting date:', error);
+                        return 'Date not available';
+                      }
+                    } else {
+                      console.log('DashboardScreen: No createdAt found, showing Loading...');
+                      return 'Loading...';
+                    }
+                  })()}
                 </Text>
               </View>
             </View>
+
+            {/* Biometric Settings */}
+            {biometricSupported && (
+              <View style={styles.profileSection}>
+                <Text style={styles.profileSectionTitle}>Biometric Access</Text>
+                
+                <View style={styles.biometricSettingsContainer}>
+                  <View style={styles.biometricInfo}>
+                    <Ionicons 
+                      name={biometricEnrolled ? "finger-print" : "finger-print-outline"} 
+                      size={24} 
+                      color={biometricEnrolled ? "#667eea" : "#999"} 
+                    />
+                    <View style={styles.biometricTextContainer}>
+                      <Text style={styles.biometricTitle}>
+                        {biometricEnrolled ? "Biometric Authentication" : "Biometric Not Available"}
+                      </Text>
+                      <Text style={styles.biometricDescription}>
+                        {biometricEnrolled 
+                          ? "Use your fingerprint or face to login quickly" 
+                          : "Set up biometric authentication in your device settings"
+                        }
+                      </Text>
+                    </View>
+                  </View>
+                  
+                  {biometricEnrolled && (
+                    <TouchableOpacity 
+                      style={[styles.biometricToggle, biometricEnabled && styles.biometricToggleEnabled]}
+                      onPress={toggleBiometricLogin}
+                    >
+                      <Ionicons 
+                        name={biometricEnabled ? "checkmark" : "close"} 
+                        size={16} 
+                        color="#fff" 
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                
+                {biometricEnrolled && (
+                  <Text style={styles.biometricStatus}>
+                    {biometricEnabled ? "Biometric login is enabled" : "Biometric login is disabled"}
+                  </Text>
+                )}
+              </View>
+            )}
 
             {/* Account Stats */}
             <View style={styles.profileSection}>
@@ -1298,6 +1520,15 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 10,
   },
+  qrCodeIconContainer: {
+    width: 80,
+    height: 80,
+    backgroundColor: '#F0F4FF',
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
   qrCodeText: {
     fontSize: 18,
     fontWeight: 'bold',
@@ -1310,10 +1541,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 5,
   },
-  qrCodeEmail: {
-    fontSize: 12,
+  qrCodePhone: {
+    fontSize: 14,
     color: '#8B5CF6',
     marginTop: 3,
+    fontWeight: '500',
   },
   receiveInfo: {
     alignItems: 'center',
@@ -1418,6 +1650,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginLeft: 8,
+  },
+  // Biometric Settings Styles
+  biometricSettingsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  biometricInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  biometricTextContainer: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  biometricTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: 2,
+  },
+  biometricDescription: {
+    fontSize: 14,
+    color: '#64748B',
+    lineHeight: 20,
+  },
+  biometricToggle: {
+    width: 48,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#CBD5E1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 12,
+  },
+  biometricToggleEnabled: {
+    backgroundColor: '#667eea',
+  },
+  biometricStatus: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 8,
+    fontStyle: 'italic',
   },
 });
 
