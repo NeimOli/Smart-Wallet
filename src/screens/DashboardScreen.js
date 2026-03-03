@@ -4,26 +4,27 @@ import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
-    addDoc,
-    collection,
-    doc,
-    getDocs,
-    query,
-    setDoc,
-    where
+  addDoc,
+  collection,
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    Linking,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { auth, db } from '../firebase/config';
 import notificationService from '../utils/notifications';
@@ -32,6 +33,14 @@ const DashboardScreen = ({ navigation, route }) => {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [expenses, setExpenses] = useState([]);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('eSewa');
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankNumber, setBankNumber] = useState('');
+  const [accountName, setAccountName] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Food');
@@ -45,19 +54,116 @@ const DashboardScreen = ({ navigation, route }) => {
   const [biometricEnrolled, setBiometricEnrolled] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [isBiometricLogin, setIsBiometricLogin] = useState(false);
-  
-  // Payment states
-  const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentNote, setPaymentNote] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('eSewa');
-  const [paymentProcessing, setPaymentProcessing] = useState(false);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
-  
-  // Camera and Scanner states
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [cameraPermission, setCameraPermission] = useState(null);
   const [scannedData, setScannedData] = useState(null);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
+  
+  // Language states
+  const [selectedLanguage, setSelectedLanguage] = useState('nepali');
+  const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
+  
+  // Nepali languages data
+  const nepaliLanguages = [
+    { code: 'nepali', name: 'नेपाली', englishName: 'Nepali' },
+    { code: 'nepali_newari', name: 'नेपाली (नयाउ)', englishName: 'Nepali (Newari)' },
+    { code: 'maithili', name: 'मैथिली', englishName: 'Maithili' },
+    { code: 'bhojpuri', name: 'भोजपुरी', englishName: 'Bhojpuri' },
+    { code: 'tamang', name: 'तामाङ', englishName: 'Tamang' },
+    { 'code': 'sherpa', name: 'शेर्पा', englishName: 'Sherpa' },
+    { code: 'magar', name: 'मगरार', englishName: 'Magar' },
+    { code: 'awadhi', name: 'अवधी', englishName: 'Awadhi' },
+    { code: 'limbu', name: 'लिम्बु', englishName: 'Limbu' },
+    { code: 'rajbanshi', name: 'राजबंशी', englishName: 'Rajbanshi' },
+    { code: 'english', name: 'English', englishName: 'English' }
+  ];
+  
+  // Calculate spending analytics
+  const calculateAnalytics = () => {
+    if (!expenses || expenses.length === 0) {
+      return {
+        totalSpent: 0,
+        totalIncome: 0,
+        netBalance: 0,
+        categoryBreakdown: {},
+        topCategories: [],
+        spendingTrend: 'stable',
+        budgetUtilization: 0,
+        averageDailySpending: 0,
+        transactionCount: 0
+      };
+    }
+
+    // Calculate totals by category
+    const categoryTotals = {};
+    let totalSpent = 0;
+    let totalIncome = 0;
+    let transactionCount = 0;
+
+    expenses.forEach(expense => {
+      const amount = parseFloat(expense.amount) || 0;
+      const category = expense.category || 'Other';
+      
+      if (!categoryTotals[category]) {
+        categoryTotals[category] = { spent: 0, count: 0, income: 0 };
+      }
+      
+      if (expense.type === 'expense') {
+        categoryTotals[category].spent += amount;
+        categoryTotals[category].count++;
+        totalSpent += amount;
+      } else if (expense.type === 'income') {
+        categoryTotals[category].income += amount;
+        categoryTotals[category].count++;
+        totalIncome += amount;
+      }
+      
+      transactionCount++;
+    });
+
+    // Calculate budget utilization
+    const budgetUtilization = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
+
+    // Calculate average daily spending (last 30 days)
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    
+    const recentExpenses = expenses.filter(expense => {
+      const expenseDate = new Date(expense.date);
+      return expenseDate >= thirtyDaysAgo && expense.type === 'expense';
+    });
+    
+    const averageDailySpending = recentExpenses.length > 0 
+      ? recentExpenses.reduce((sum, expense) => sum + parseFloat(expense.amount || 0), 0) / 30 
+      : 0;
+
+    // Get top spending categories
+    const topCategories = Object.entries(categoryTotals)
+      .filter(([category, data]) => data.spent > 0)
+      .sort(([, a], [, b]) => b.spent - a.spent)
+      .slice(0, 5)
+      .map(([category, data]) => ({
+        category,
+        amount: data.spent,
+        percentage: totalSpent > 0 ? (data.spent / totalSpent) * 100 : 0,
+        count: data.count
+      }));
+
+    // Determine spending trend
+    const spendingTrend = transactionCount > 1 ? 'increasing' : 'stable';
+
+    return {
+      totalSpent,
+      totalIncome,
+      netBalance: totalIncome - totalSpent,
+      categoryBreakdown: categoryTotals,
+      topCategories,
+      spendingTrend,
+      budgetUtilization,
+      averageDailySpending,
+      transactionCount
+    };
+  };
 
   const categories = [
     { id: 'Food', name: '🍔 Food', color: '#FF6B6B' },
@@ -274,11 +380,11 @@ const DashboardScreen = ({ navigation, route }) => {
       setLoading(true);
       
       // Use biometric user data if available, otherwise use Firebase auth
+      const userEmail = biometricUser?.email || auth.currentUser?.email;
       const userId = biometricUser?.uid || auth.currentUser?.uid;
       
-      if (!userId) {
-        console.error('DashboardScreen: No user ID available for expenses loading');
-        setLoading(false);
+      if (!userEmail) {
+        console.error('DashboardScreen: No user email available for profile loading');
         return;
       }
       
@@ -298,22 +404,30 @@ const DashboardScreen = ({ navigation, route }) => {
       // Sort by date on client side (newest first)
       expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
       
+      // Calculate and set analytics data
+      const analytics = calculateAnalytics();
+      setAnalyticsData(analytics);
+      setSpendingByCategory(analytics.categoryBreakdown);
+      
+      // Check budget alerts
+      if (analytics.budgetUtilization > 80) {
+        if (budgetAlerts) {
+          Alert.alert(
+            'Budget Alert',
+            `You've used ${analytics.budgetUtilization.toFixed(0)}% of your monthly budget!`,
+            [
+              { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
+              { text: 'Dismiss', onPress: () => setBudgetAlerts(false) }
+            ]
+          );
+        }
+      }
+      
       setExpenses(expensesList);
+      setLoading(false);
     } catch (error) {
       console.error('Error loading expenses:', error);
-      
-      // Check if it's an index error
-      if (error.message.includes('requires an index')) {
-        Alert.alert(
-          'Index Building',
-          'Firebase is optimizing your data. This may take a few minutes. Your transactions will load shortly.',
-          [
-            { text: 'OK', style: 'default' }
-          ]
-        );
-      } else {
-        Alert.alert('Error', 'Failed to load expenses');
-      }
+      Alert.alert('Error', 'Failed to load expenses. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -386,15 +500,44 @@ const DashboardScreen = ({ navigation, route }) => {
 
     try {
       setPaymentProcessing(true);
+      
+      // Validate required fields based on payment method
+      if (paymentMethod === 'eSewa' && !phoneNumber) {
+        Alert.alert('Error', 'Please enter your phone number for eSewa payment');
+        setPaymentProcessing(false);
+        return;
+      }
+      
+      if (paymentMethod === 'Bank' && (!bankName || !bankNumber || !accountName)) {
+        Alert.alert('Error', 'Please enter bank details for bank transfer');
+        setPaymentProcessing(false);
+        return;
+      }
+      
+      // Create payment description based on method
+      let paymentDescription = '';
+      if (paymentMethod === 'eSewa') {
+        paymentDescription = `Money added via eSewa - Phone: ${phoneNumber}`;
+      } else if (paymentMethod === 'Bank') {
+        paymentDescription = `Money added via Bank Transfer - Bank: ${bankName}, Account: ${accountName}`;
+      } else if (paymentMethod === 'Khalti') {
+        paymentDescription = `Money added via Khalti`;
+      } else {
+        paymentDescription = `Money added via ${paymentMethod}`;
+      }
+      
       await addDoc(collection(db, 'transactions'), {
         userId: auth.currentUser?.uid,
-        description: paymentNote || `Money added via ${paymentMethod}`,
+        description: paymentDescription,
         amount: parseFloat(paymentAmount),
-        category: 'Income',
         type: 'income',
-        paymentMethod,
+        category: 'Income',
+        paymentMethod: paymentMethod,
         date: new Date().toISOString(),
-        createdAt: new Date()
+        phoneNumber: paymentMethod === 'eSewa' ? phoneNumber : null,
+        bankName: paymentMethod === 'Bank' ? bankName : null,
+        bankNumber: paymentMethod === 'Bank' ? bankNumber : null,
+        accountName: paymentMethod === 'Bank' ? accountName : null,
       });
 
       // Show notification
@@ -405,6 +548,10 @@ const DashboardScreen = ({ navigation, route }) => {
         setPaymentSuccess(false);
         setShowPaymentModal(false);
         setPaymentAmount('');
+        setPhoneNumber('');
+        setBankName('');
+        setBankNumber('');
+        setAccountName('');
         setPaymentNote('');
         setPaymentMethod('eSewa');
       }, 2000);
@@ -496,6 +643,44 @@ const DashboardScreen = ({ navigation, route }) => {
   const balance = getBalance();
   const totalExpenses = getTotalExpenses();
 
+  const updateLanguage = async (language) => {
+    try {
+      // Update local state
+      if (userProfile) {
+        setUserProfile({
+          ...userProfile,
+          language
+        });
+      }
+      
+      // Update in Firestore
+      if (auth.currentUser) {
+        const usersQuery = query(
+          collection(db, 'users'),
+          where('email', '==', auth.currentUser.email)
+        );
+        const userSnapshot = await getDocs(usersQuery);
+        
+        if (!userSnapshot.empty) {
+          const userDoc = userSnapshot.docs[0];
+          await updateDoc(userDoc.ref, {
+            language,
+            updatedAt: new Date()
+          });
+        }
+      }
+      
+      Alert.alert(
+        'Language Updated',
+        `Language has been set to ${language === 'nepali' ? 'नेपाली (Nepali)' : 'English'}`,
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      console.error('Error updating language:', error);
+      Alert.alert('Error', 'Failed to update language. Please try again.');
+    }
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
@@ -520,15 +705,15 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.balanceAmount}>${balance.toFixed(2)}</Text>
+          <Text style={styles.balanceAmount}>रू{balance.toFixed(2)}</Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>Income</Text>
-              <Text style={styles.statValuePositive}>+${getTotalIncome().toFixed(2)}</Text>
+              <Text style={styles.statValuePositive}>+रू{getTotalIncome().toFixed(2)}</Text>
             </View>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>Expenses</Text>
-              <Text style={styles.statValueNegative}>-${totalExpenses.toFixed(2)}</Text>
+              <Text style={styles.statValueNegative}>-रू{totalExpenses.toFixed(2)}</Text>
             </View>
           </View>
         </View>
@@ -593,7 +778,7 @@ const DashboardScreen = ({ navigation, route }) => {
                     <Text style={styles.transactionDate}>{new Date(expense.date).toLocaleDateString()}</Text>
                   </View>
                 </View>
-                <Text style={styles.transactionAmount}>-${expense.amount.toFixed(2)}</Text>
+                <Text style={styles.transactionAmount}>-रू{expense.amount.toFixed(2)}</Text>
               </View>
             ))
           )}
@@ -604,11 +789,11 @@ const DashboardScreen = ({ navigation, route }) => {
           <Text style={styles.sectionTitle}>Spending Overview</Text>
           <View style={styles.spendingCard}>
             <Text style={styles.spendingLabel}>This Month</Text>
-            <Text style={styles.spendingAmount}>${totalExpenses.toFixed(2)}</Text>
+            <Text style={styles.spendingAmount}>रू{totalExpenses.toFixed(2)}</Text>
             <View style={styles.spendingBar}>
-              <View style={[styles.spendingProgress, { width: `${Math.min((totalExpenses / 2000) * 100, 100)}%` }]} />
+              <View style={[styles.spendingProgress, { width: `${Math.min((totalExpenses / 5000) * 100, 100)}%` }]} />
             </View>
-            <Text style={styles.spendingLimit}>Budget: $2,000</Text>
+            <Text style={styles.spendingLimit}>Budget: रू5,000</Text>
           </View>
         </View>
       </ScrollView>
@@ -696,7 +881,7 @@ const DashboardScreen = ({ navigation, route }) => {
             <View style={styles.successContainer}>
               <Ionicons name="checkmark-circle" size={80} color="#10B981" />
               <Text style={styles.successTitle}>Payment Successful!</Text>
-              <Text style={styles.successMessage}>${paymentAmount} added to your wallet</Text>
+              <Text style={styles.successMessage}>रू{paymentAmount} added to your wallet</Text>
             </View>
           ) : (
             <ScrollView style={styles.modalContent}>
@@ -733,23 +918,64 @@ const DashboardScreen = ({ navigation, route }) => {
               </View>
               
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Note (Optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={paymentNote}
-                  onChangeText={setPaymentNote}
-                  placeholder="Add a note"
-                  placeholderTextColor="#999"
-                />
+                <Text style={styles.inputLabel}>
+                  {paymentMethod === 'eSewa' ? 'Phone Number' : paymentMethod === 'Bank' ? 'Bank Details' : 'Note (Optional)'}
+                </Text>
+                
+                {paymentMethod === 'eSewa' ? (
+                  <TextInput
+                    style={styles.input}
+                    value={phoneNumber}
+                    onChangeText={setPhoneNumber}
+                    placeholder="Enter your phone number"
+                    keyboardType="phone-pad"
+                    placeholderTextColor="#999"
+                  />
+                ) : paymentMethod === 'Bank' ? (
+                  <View>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 10 }]}
+                      value={bankName}
+                      onChangeText={setBankName}
+                      placeholder="Bank name"
+                      placeholderTextColor="#999"
+                    />
+                    <TextInput
+                      style={[styles.input, { marginBottom: 10 }]}
+                      value={bankNumber}
+                      onChangeText={setBankNumber}
+                      placeholder="Bank account number"
+                      placeholderTextColor="#999"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      value={accountName}
+                      onChangeText={setAccountName}
+                      placeholder="Account holder name"
+                      placeholderTextColor="#999"
+                    />
+                  </View>
+                ) : (
+                  <TextInput
+                    style={styles.input}
+                    value={paymentNote}
+                    onChangeText={(text) => {
+                      if (text.length <= 50) {
+                        setPaymentNote(text);
+                      }
+                    }}
+                    placeholder="Add a note"
+                    placeholderTextColor="#999"
+                  />
+                )}
               </View>
-              
               <TouchableOpacity 
                 style={styles.submitButton} 
                 onPress={handlePayment} 
                 disabled={paymentProcessing || !paymentAmount}
               >
                 <Text style={styles.submitButtonText}>
-                  {paymentProcessing ? 'Processing...' : `Add $${paymentAmount || '0.00'}`}
+                  {paymentProcessing ? 'Processing...' : `Add रू${paymentAmount || '0.00'}`}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -818,9 +1044,10 @@ const DashboardScreen = ({ navigation, route }) => {
               
               <View style={styles.receiveContent}>
                 <View style={styles.qrCodeContainer}>
-                  <View style={styles.qrCodePlaceholder}>
-                    <View style={styles.qrCodeIconContainer}>
-                      <Ionicons name="qr-code" size={60} color="#667eea" />
+                  <View style={styles.qrCodeDisplay}>
+                    <View style={styles.qrCodePlaceholder}>
+                      <Ionicons name="checkmark-circle" size={80} color="#667eea" />
+                      <Text style={styles.qrCodeGeneratedText}>QR Code Generated</Text>
                     </View>
                     <Text style={styles.qrCodeText}>Your QR Code</Text>
                     <Text style={styles.qrCodeSubtext}>
@@ -943,6 +1170,59 @@ const DashboardScreen = ({ navigation, route }) => {
                     }
                   })()}
                 </Text>
+              </View>
+            </View>
+
+            {/* Language Settings */}
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Language Settings</Text>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Preferred Language</Text>
+                <TouchableOpacity 
+                  style={styles.languageDropdown}
+                  onPress={() => setShowLanguageDropdown(!showLanguageDropdown)}
+                >
+                  <Text style={styles.languageDropdownText}>
+                    {nepaliLanguages.find(lang => lang.code === selectedLanguage)?.name || 'नेपाली'}
+                  </Text>
+                  <Ionicons 
+                    name={showLanguageDropdown ? 'chevron-up' : 'chevron-down'} 
+                    size={16} 
+                    color="#667eea" 
+                  />
+                </TouchableOpacity>
+                
+                {showLanguageDropdown && (
+                  <View style={styles.languageDropdownList}>
+                    <ScrollView style={{maxHeight: 200}}>
+                      {nepaliLanguages.map((language) => (
+                        <TouchableOpacity
+                          key={language.code}
+                          style={[
+                            styles.languageDropdownItem,
+                            selectedLanguage === language.code && styles.languageDropdownItemSelected
+                          ]}
+                          onPress={() => {
+                            setSelectedLanguage(language.code);
+                            setShowLanguageDropdown(false);
+                            updateLanguage(language.code);
+                          }}
+                        >
+                          <Text style={[
+                            styles.languageDropdownItemText,
+                            selectedLanguage === language.code && styles.languageDropdownItemTextSelected
+                          ]}>
+                            {language.name}
+                          </Text>
+                          <Text style={styles.languageDropdownItemEnglish}>
+                            {language.englishName}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -1533,6 +1813,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 40,
   },
+  qrCodeDisplay: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 10,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  qrCodeInfo: {
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  qrCodeGeneratedText: {
+    fontSize: 12,
+    color: '#667eea',
+    fontWeight: 'bold',
+    marginTop: 10,
+  },
   qrCodePlaceholder: {
     width: 200,
     height: 200,
@@ -1726,6 +2028,103 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  
+  // Language Selector Styles
+  languageSelector: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  languageOption: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    marginHorizontal: 4,
+  },
+  languageOptionSelected: {
+    borderColor: '#667eea',
+    backgroundColor: '#F0F4FF',
+  },
+  languageOptionText: {
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  languageOptionTextSelected: {
+    color: '#667eea',
+    fontWeight: '600',
+  },
+  
+  // Language Dropdown Styles
+  languageDropdown: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  languageDropdownText: {
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '500',
+    flex: 1,
+  },
+  languageDropdownList: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+    zIndex: 1000,
+  },
+  languageDropdownItem: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  languageDropdownItemSelected: {
+    backgroundColor: '#F0F4FF',
+    borderBottomColor: '#667eea',
+  },
+  languageDropdownItemText: {
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '500',
+    textAlign: 'left',
+    flex: 1,
+  },
+  languageDropdownItemTextSelected: {
+    color: '#667eea',
+    fontWeight: '600',
+  },
+  languageDropdownItemEnglish: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    fontStyle: 'italic',
+    textAlign: 'right',
   },
 });
 
