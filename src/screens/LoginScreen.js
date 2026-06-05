@@ -58,33 +58,17 @@ const LoginScreen = ({ navigation }) => {
 
     setLoading(true);
     try {
-      // Check if email exists in users collection
-      console.log('LoginScreen: Checking if email exists in Firestore...');
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('email', '==', email)
-      );
-      const userSnapshot = await getDocs(usersQuery);
-      console.log('LoginScreen: Firestore query result - documents found:', userSnapshot.docs.length);
-      
-      if (userSnapshot.empty) {
-        console.log('LoginScreen: No user found in Firestore for email:', email);
-        Alert.alert('Error', 'No account found with this email. Please sign up first.');
-        // Refresh form state
-        setEmail('');
-        setPassword('');
-        setShowPassword(false);
-        return;
-      }
-
-      // Email exists, proceed with Firebase Auth
-      console.log('LoginScreen: User found in Firestore, attempting Firebase sign in with email:', email);
+      // Proceed directly with Firebase Auth (don't check Firestore first to avoid permission errors)
+      console.log('LoginScreen: Attempting Firebase sign in with email:', email);
       await signInWithEmailAndPassword(auth, email, password);
       console.log('LoginScreen: Firebase sign in successful');
       console.log('LoginScreen: Current user after sign in:', auth.currentUser);
       
       // After successful login, check if user wants to enable biometric login
       await checkAndOfferBiometricSetup();
+      
+      // Load saved credentials for biometric login button
+      await loadSavedCredentials(email);
       
       Alert.alert('Success', 'Welcome back!');
       
@@ -124,7 +108,7 @@ const LoginScreen = ({ navigation }) => {
   // Check biometric support on component mount
   useEffect(() => {
     checkBiometricSupport();
-    loadSavedCredentials();
+    // Don't load saved credentials on mount - only after successful login
   }, []);
 
   const checkBiometricSupport = async () => {
@@ -148,27 +132,32 @@ const LoginScreen = ({ navigation }) => {
     }
   };
 
-  const loadSavedCredentials = async () => {
+  const loadSavedCredentials = async (userEmail) => {
     try {
-      // Check if any user has enabled biometric login
-      // For demo purposes, we'll check if there's any user with biometric enabled
+      // Check if the specific user has enabled biometric login
+      // Only called after user is authenticated
+      if (!userEmail) {
+        console.log('LoginScreen: No email provided for loading credentials');
+        setSavedCredentials(null);
+        return;
+      }
+
       const usersQuery = query(
         collection(db, 'users'),
+        where('email', '==', userEmail),
         where('biometricLoginEnabled', '==', true)
       );
       const userSnapshot = await getDocs(usersQuery);
       
       if (!userSnapshot.empty) {
-        // Found a user with biometric enabled
+        // Found user with biometric enabled
         const userData = userSnapshot.docs[0].data();
         setSavedCredentials({
           email: userData.email,
-          // Note: In a real app, you'd have a more secure way to handle this
-          // For demo, we're just checking if biometric is enabled for any user
         });
         console.log('LoginScreen: Found user with biometric enabled:', userData.email);
       } else {
-        console.log('LoginScreen: No users with biometric login enabled found');
+        console.log('LoginScreen: User does not have biometric login enabled');
         setSavedCredentials(null);
       }
     } catch (error) {
@@ -593,7 +582,7 @@ const LoginScreen = ({ navigation }) => {
     try {
       await clearOnboarding();
       console.log('LoginScreen: Onboarding reset successfully');
-      Alert.alert('Success', 'Onboarding reset! You will see Get Started screen on next reload.');
+      navigation.replace('GetStarted');
     } catch (error) {
       console.error('LoginScreen: Error resetting onboarding:', error);
       Alert.alert('Error', 'Failed to reset onboarding');

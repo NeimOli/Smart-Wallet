@@ -97,27 +97,30 @@ const AppNavigator = () => {
   // Check authentication state and navigate accordingly
   useEffect(() => {
     console.log('AppNavigator: Setting up auth state listener');
-    
+
     // Test if auth is available
     if (!auth) {
-      console.error('AppNavigator: Auth is not available!');
+      console.error('AppNavigator: Auth is not available! Firebase may have failed to initialize.');
+      console.error('AppNavigator: Please check Firebase configuration and internet connection.');
       setLoading(false);
+      // Set default route to GetStarted if auth is not available
+      setInitialRoute('GetStarted');
       return;
     }
-    
+
     console.log('AppNavigator: Auth is available, setting up listener');
-    
+
     const unsubscribe = auth.onAuthStateChanged(user => {
       console.log('AppNavigator: Auth state changed:', user ? 'User logged in' : 'User logged out');
       console.log('AppNavigator: User object:', user);
       console.log('AppNavigator: isFirstTime:', isFirstTime, 'onboardingChecked:', onboardingChecked);
       setUser(user);
-      
+
       // Update initial route based on auth state and onboarding status
       if (user) {
         console.log('AppNavigator: User logged in, navigating to Dashboard');
         setInitialRoute('Dashboard');
-        
+
         // Navigate immediately if user is logged in
         if (navigationRef.current) {
           navigationRef.current.resetRoot({
@@ -127,12 +130,12 @@ const AppNavigator = () => {
         }
       } else {
         console.log('AppNavigator: User logged out, checking onboarding status...');
-        
+
         // For logged out users, check if they've seen onboarding
         if (onboardingChecked) {
           console.log('AppNavigator: Returning user has seen onboarding, going to Login');
           setInitialRoute('Login');
-          
+
           // Navigate to Login if user is logged out
           if (navigationRef.current) {
             navigationRef.current.resetRoot({
@@ -143,7 +146,7 @@ const AppNavigator = () => {
         } else {
           console.log('AppNavigator: First-time user or onboarding not checked, defaulting to GetStarted');
           setInitialRoute('GetStarted');
-          
+
           // Navigate to GetStarted if first time user
           if (navigationRef.current) {
             navigationRef.current.resetRoot({
@@ -153,7 +156,7 @@ const AppNavigator = () => {
           }
         }
       }
-      
+
       setLoading(false);
     });
 

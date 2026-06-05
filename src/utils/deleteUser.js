@@ -1,4 +1,4 @@
-import { auth, db } from '../firebase/config';
+limport { auth, db } from '../firebase/config';
 import { doc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { deleteUser } from 'firebase/auth';
 

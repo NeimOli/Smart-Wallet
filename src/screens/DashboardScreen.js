@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { auth, signOut } from 'firebase/auth';
+import { signOut } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -19,9 +19,12 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
+  Image,
   Linking,
   Modal,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,7 +32,8 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { db } from '../firebase/config';
+import { PieChart, LineChart } from 'react-native-chart-kit';
+import { db, auth } from '../firebase/config';
 import notificationService from '../utils/notifications';
 
 const DashboardScreen = ({ navigation, route }) => {
@@ -271,11 +275,11 @@ const DashboardScreen = ({ navigation, route }) => {
         spendingTrend: 'stable',
         budgetUtilization: 0,
         averageDailySpending: 0,
-        transactionCount: 0
+        transactionCount: 0,
+        last7DaysData: { labels: [], datasets: [{ data: [0, 0, 0, 0, 0, 0, 0] }] }
       };
     }
 
-    // Calculate totals by category
     const categoryTotals = {};
     let totalSpent = 0;
     let totalIncome = 0;
@@ -286,8 +290,6 @@ const DashboardScreen = ({ navigation, route }) => {
       const category = expense.category || 'Other';
       const type = expense.type || 'expense';
       
-      console.log(`Analytics: Processing transaction - Type: ${type}, Category: ${category}, Amount: ${amount}`);
-      
       if (!categoryTotals[category]) {
         categoryTotals[category] = { spent: 0, count: 0, income: 0 };
       }
@@ -296,26 +298,20 @@ const DashboardScreen = ({ navigation, route }) => {
         categoryTotals[category].spent += amount;
         categoryTotals[category].count++;
         totalSpent += amount;
-        console.log(`Analytics: Added expense - Category: ${category}, Amount: ${amount}, Total Spent: ${totalSpent}`);
       } else if (type === 'income') {
         categoryTotals[category].income += amount;
         categoryTotals[category].count++;
         totalIncome += amount;
-        console.log(`Analytics: Added income - Category: ${category}, Amount: ${amount}, Total Income: ${totalIncome}`);
       }
-      
       transactionCount++;
     });
 
-    // Calculate budget utilization
     const budgetUtilization = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
-    console.log(`Analytics: Budget utilization - Total Spent: ${totalSpent}, Budget: ${monthlyBudget}, Utilization: ${budgetUtilization.toFixed(2)}%`);
-
-    // Calculate average daily spending (last 30 days)
+    
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     
-    const recentExpenses = expenses.filter(expense => {
+    const recentExpenses = dataToUse.filter(expense => {
       const expenseDate = new Date(expense.date);
       return expenseDate >= thirtyDaysAgo && expense.type === 'expense';
     });
@@ -323,9 +319,7 @@ const DashboardScreen = ({ navigation, route }) => {
     const averageDailySpending = recentExpenses.length > 0 
       ? recentExpenses.reduce((sum, expense) => sum + parseFloat(expense.amount || 0), 0) / 30 
       : 0;
-    console.log(`Analytics: Average daily spending - Recent expenses: ${recentExpenses.length}, Average: ${averageDailySpending.toFixed(2)}`);
 
-    // Get top spending categories
     const topCategories = Object.entries(categoryTotals)
       .filter(([category, data]) => data.spent > 0)
       .sort(([, a], [, b]) => b.spent - a.spent)
@@ -336,12 +330,10 @@ const DashboardScreen = ({ navigation, route }) => {
         percentage: totalSpent > 0 ? (data.spent / totalSpent) * 100 : 0,
         count: data.count
       }));
-    console.log(`Analytics: Top categories -`, topCategories);
 
-    // Determine spending trend
     const spendingTrend = transactionCount > 1 ? 'increasing' : 'stable';
-    console.log(`Analytics: Spending trend - ${spendingTrend}, Transaction count: ${transactionCount}`);
-
+    
+    const dataToUse = expensesToAnalyze;
     const analyticsData = {
       totalSpent,
       totalIncome,
@@ -351,7 +343,30 @@ const DashboardScreen = ({ navigation, route }) => {
       spendingTrend,
       budgetUtilization,
       averageDailySpending,
-      transactionCount
+      transactionCount: dataToUse.length,
+      last7DaysData: {
+        labels: Array.from({length: 7}).map((_, i) => {
+          const d = new Date();
+          d.setDate(d.getDate() - (6 - i));
+          const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          return days[d.getDay()];
+        }),
+        datasets: [{
+          data: Array.from({length: 7}).map((_, i) => {
+            const d = new Date();
+            d.setDate(d.getDate() - (6 - i));
+            d.setHours(0,0,0,0);
+            const nextD = new Date(d);
+            nextD.setDate(d.getDate() + 1);
+            
+            return dataToUse.filter(exp => {
+              if (exp.type !== 'expense') return false;
+              const expDate = new Date(exp.date);
+              return expDate >= d && expDate < nextD;
+            }).reduce((sum, exp) => sum + parseFloat(exp.amount || 0), 0);
+          })
+        }]
+      }
     };
 
     console.log('Analytics: Final analytics data:', analyticsData);
@@ -372,7 +387,6 @@ const DashboardScreen = ({ navigation, route }) => {
     console.log('DashboardScreen: Triggering auto-refresh after task completion');
     setTimeout(() => {
       loadExpenses();
-      refreshAnalytics();
       console.log('DashboardScreen: Auto-refresh completed');
     }, 1000); // Wait 1 second for data to sync
   };
@@ -452,7 +466,16 @@ const DashboardScreen = ({ navigation, route }) => {
     
     // Update greeting based on current time
     setGreeting(getTimeBasedGreeting());
+    
+    // Check biometric support
+    checkBiometricSupport();
   }, []);
+
+  useEffect(() => {
+    if (userProfile) {
+      loadBiometricSettings();
+    }
+  }, [userProfile]);
 
   const loadLanguageFromStorage = async () => {
     try {
@@ -498,37 +521,36 @@ const DashboardScreen = ({ navigation, route }) => {
         const userDoc = userSnapshot.docs[0];
         
         console.log('DashboardScreen: Raw user data:', userData);
-        console.log('DashboardScreen: Document metadata:', userDoc.metadata);
         
-        // Add createdAt from the document metadata if not in the data
-        if (!userData.createdAt) {
-          if (userDoc.metadata.creationTime) {
-            // Firebase metadata.creationTime is a string, convert it properly
-            const metadataDate = new Date(userDoc.metadata.creationTime);
-            if (!isNaN(metadataDate.getTime())) {
-              userData.createdAt = metadataDate.toISOString();
-              console.log('DashboardScreen: Using metadata creationTime (converted):', userData.createdAt);
-            } else {
-              // Fallback to current date if metadata is invalid
-              userData.createdAt = new Date().toISOString();
-              console.log('DashboardScreen: Invalid metadata date, using current date:', userData.createdAt);
-            }
+        // Handle Firebase Timestamp for createdAt
+        if (userData.createdAt) {
+          if (typeof userData.createdAt.toDate === 'function') {
+            userData.createdAt = userData.createdAt.toDate().toISOString();
           } else {
-            // Fallback to current date if no creation time available
-            userData.createdAt = new Date().toISOString();
-            console.log('DashboardScreen: No metadata creationTime, using current date:', userData.createdAt);
+            const existingDate = new Date(userData.createdAt);
+            if (isNaN(existingDate.getTime())) {
+              userData.createdAt = new Date().toISOString();
+            } else {
+              userData.createdAt = existingDate.toISOString();
+            }
           }
         } else {
-          console.log('DashboardScreen: Using existing createdAt:', userData.createdAt);
-          // Ensure existing createdAt is a valid ISO string
-          const existingDate = new Date(userData.createdAt);
-          if (isNaN(existingDate.getTime())) {
-            userData.createdAt = new Date().toISOString();
-            console.log('DashboardScreen: Invalid existing date, using current date:', userData.createdAt);
-          }
+          userData.createdAt = new Date().toISOString();
         }
         
         setUserProfile(userData);
+        setUser(biometricUser || auth?.currentUser);
+      } else {
+        console.log('DashboardScreen: User document not found. Setting default profile.');
+        const defaultProfile = {
+          firstName: biometricUser?.displayName?.split(' ')[0] || auth?.currentUser?.displayName?.split(' ')[0] || 'User',
+          lastName: biometricUser?.displayName?.split(' ')[1] || auth?.currentUser?.displayName?.split(' ')[1] || '',
+          email: userEmail,
+          phoneNumber: biometricUser?.phoneNumber || auth?.currentUser?.phoneNumber || '',
+          createdAt: new Date().toISOString(),
+          uid: userId
+        };
+        setUserProfile(defaultProfile);
         setUser(biometricUser || auth?.currentUser);
       }
     } catch (error) {
@@ -767,7 +789,6 @@ const DashboardScreen = ({ navigation, route }) => {
       setShowExpenseModal(false);
       
       await loadExpenses();
-      refreshAnalytics(); // Refresh analytics after adding expense
       
       // Check 2-week spending after adding expense
       await checkTwoWeekSpending();
@@ -843,7 +864,6 @@ const DashboardScreen = ({ navigation, route }) => {
         setPaymentMethod('eSewa');
       }, 2000);
       await loadExpenses();
-      refreshAnalytics(); // Refresh analytics after adding payment
       triggerAutoRefresh();
     } catch (error) {
       console.error('Error processing payment:', error);
@@ -1134,7 +1154,6 @@ const DashboardScreen = ({ navigation, route }) => {
       }, 2000);
       
       await loadExpenses();
-      refreshAnalytics();
       
       // Check 2-week spending after transaction
       await checkTwoWeekSpending();
@@ -1854,51 +1873,51 @@ const DashboardScreen = ({ navigation, route }) => {
             </View>
 
             {/* Biometric Settings */}
-            {biometricSupported && (
-              <View style={styles.profileSection}>
-                <Text style={styles.profileSectionTitle}>Biometric Access</Text>
-                
-                <View style={styles.biometricSettingsContainer}>
-                  <View style={styles.biometricInfo}>
-                    <Ionicons 
-                      name={biometricEnrolled ? "finger-print" : "finger-print-outline"} 
-                      size={24} 
-                      color={biometricEnrolled ? "#667eea" : "#999"} 
-                    />
-                    <View style={styles.biometricTextContainer}>
-                      <Text style={styles.biometricTitle}>
-                        {biometricEnrolled ? "Biometric Authentication" : "Biometric Not Available"}
-                      </Text>
-                      <Text style={styles.biometricDescription}>
-                        {biometricEnrolled 
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Biometric Access</Text>
+              
+              <View style={styles.biometricSettingsContainer}>
+                <View style={styles.biometricInfo}>
+                  <Ionicons 
+                    name={biometricEnrolled ? "finger-print" : "finger-print-outline"} 
+                    size={24} 
+                    color={biometricEnrolled ? "#667eea" : "#999"} 
+                  />
+                  <View style={styles.biometricTextContainer}>
+                    <Text style={styles.biometricTitle}>
+                      {biometricEnrolled ? "Biometric Authentication" : "Biometric Not Available"}
+                    </Text>
+                    <Text style={styles.biometricDescription}>
+                      {!biometricSupported 
+                        ? "Your device does not support biometric login"
+                        : biometricEnrolled 
                           ? "Use your fingerprint or face to login quickly" 
                           : "Set up biometric authentication in your device settings"
-                        }
-                      </Text>
-                    </View>
+                      }
+                    </Text>
                   </View>
-                  
-                  {biometricEnrolled && (
-                    <TouchableOpacity 
-                      style={[styles.biometricToggle, biometricEnabled && styles.biometricToggleEnabled]}
-                      onPress={toggleBiometricLogin}
-                    >
-                      <Ionicons 
-                        name={biometricEnabled ? "checkmark" : "close"} 
-                        size={16} 
-                        color="#fff" 
-                      />
-                    </TouchableOpacity>
-                  )}
                 </View>
                 
-                {biometricEnrolled && (
-                  <Text style={styles.biometricStatus}>
-                    {biometricEnabled ? "Biometric login is enabled" : "Biometric login is disabled"}
-                  </Text>
+                {biometricSupported && biometricEnrolled && (
+                  <TouchableOpacity 
+                    style={[styles.biometricToggle, biometricEnabled && styles.biometricToggleEnabled]}
+                    onPress={toggleBiometricLogin}
+                  >
+                    <Ionicons 
+                      name={biometricEnabled ? "checkmark" : "close"} 
+                      size={16} 
+                      color="#fff" 
+                    />
+                  </TouchableOpacity>
                 )}
               </View>
-            )}
+              
+              {biometricSupported && biometricEnrolled && (
+                <Text style={styles.biometricStatus}>
+                  {biometricEnabled ? "Biometric login is enabled" : "Biometric login is disabled"}
+                </Text>
+              )}
+            </View>
 
             {/* Account Stats */}
             <View style={styles.profileSection}>
@@ -1993,23 +2012,86 @@ const DashboardScreen = ({ navigation, route }) => {
                 {/* Top Categories */}
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSectionTitle}>Top Spending Categories</Text>
+                  
                   {analyticsData.topCategories.length > 0 ? (
-                    analyticsData.topCategories.map((category, index) => (
-                      <View key={category.category} style={styles.categoryItem}>
-                        <View style={styles.categoryInfo}>
-                          <Text style={styles.categoryName}>
-                            {categories.find(c => c.id === category.category)?.name || category.category}
-                          </Text>
-                          <Text style={styles.categoryCount}>{category.count} transactions</Text>
+                    <>
+                      <PieChart
+                        data={analyticsData.topCategories.map((cat, index) => {
+                          const colors = ['#667eea', '#764ba2', '#10B981', '#F59E0B', '#EF4444', '#3B82F6', '#8B5CF6'];
+                          return {
+                            name: categories.find(c => c.id === cat.category)?.name || cat.category,
+                            population: cat.amount,
+                            color: colors[index % colors.length],
+                            legendFontColor: '#7F7F7F',
+                            legendFontSize: 12
+                          };
+                        })}
+                        width={Dimensions.get('window').width - 80}
+                        height={200}
+                        chartConfig={{
+                          backgroundColor: '#ffffff',
+                          backgroundGradientFrom: '#ffffff',
+                          backgroundGradientTo: '#ffffff',
+                          color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                        }}
+                        accessor={"population"}
+                        backgroundColor={"transparent"}
+                        paddingLeft={"15"}
+                        center={[10, 0]}
+                        absolute
+                      />
+                      {analyticsData.topCategories.map((category, index) => (
+                        <View key={category.category} style={styles.categoryItem}>
+                          <View style={styles.categoryInfo}>
+                            <Text style={styles.categoryName}>
+                              {categories.find(c => c.id === category.category)?.name || category.category}
+                            </Text>
+                            <Text style={styles.categoryCount}>{category.count} transactions</Text>
+                          </View>
+                          <View style={styles.categoryAmount}>
+                            <Text style={styles.categoryValue}>रू{category.amount.toFixed(2)}</Text>
+                            <Text style={styles.categoryPercentage}>{category.percentage.toFixed(1)}%</Text>
+                          </View>
                         </View>
-                        <View style={styles.categoryAmount}>
-                          <Text style={styles.categoryValue}>रू{category.amount.toFixed(2)}</Text>
-                          <Text style={styles.categoryPercentage}>{category.percentage.toFixed(1)}%</Text>
-                        </View>
-                      </View>
-                    ))
+                      ))}
+                    </>
                   ) : (
                     <Text style={styles.noDataText}>No spending data available</Text>
+                  )}
+                </View>
+                
+                {/* Spending Trend Chart */}
+                <View style={styles.analyticsSection}>
+                  <Text style={styles.analyticsSectionTitle}>7-Day Spending Trend</Text>
+                  {analyticsData.last7DaysData && analyticsData.last7DaysData.datasets[0].data.some(val => val > 0) ? (
+                    <LineChart
+                      data={analyticsData.last7DaysData}
+                      width={Dimensions.get('window').width - 80}
+                      height={220}
+                      chartConfig={{
+                        backgroundColor: '#ffffff',
+                        backgroundGradientFrom: '#ffffff',
+                        backgroundGradientTo: '#ffffff',
+                        decimalPlaces: 0,
+                        color: (opacity = 1) => `rgba(102, 126, 234, ${opacity})`,
+                        labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                        style: {
+                          borderRadius: 16
+                        },
+                        propsForDots: {
+                          r: "6",
+                          strokeWidth: "2",
+                          stroke: "#764ba2"
+                        }
+                      }}
+                      bezier
+                      style={{
+                        marginVertical: 8,
+                        borderRadius: 16
+                      }}
+                    />
+                  ) : (
+                    <Text style={styles.noDataText}>Not enough data for trend chart</Text>
                   )}
                 </View>
 
