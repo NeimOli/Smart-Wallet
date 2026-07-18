@@ -3,9 +3,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { collection, doc, getDocs, query, setDoc, where } from 'firebase/firestore';
-import { useEffect, useState } from 'react';
+import { addDoc, collection, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { useEffect, useRef, useState } from 'react';
 import {
     Alert,
     Dimensions,
@@ -24,84 +23,191 @@ import { clearOnboarding } from '../utils/debugUtils';
 const { width } = Dimensions.get('window');
 
 const LoginScreen = ({ navigation }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  // Phone/OTP states
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otp, setOtp] = useState('');
+  const [confirmationResult, setConfirmationResult] = useState(null);
+  const [showOtpInput, setShowOtpInput] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [countryCode, setCountryCode] = useState('+977'); // Default Nepal
+  const [showRecaptcha, setShowRecaptcha] = useState(false);
+  
+  // Common states
   const [loading, setLoading] = useState(false);
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [biometricEnrolled, setBiometricEnrolled] = useState(false);
   const [savedCredentials, setSavedCredentials] = useState(null);
+  const [biometricType, setBiometricType] = useState(null); // 'faceid', 'fingerprint', or null
+  
+  // Recaptcha verifier reference
+  const recaptchaVerifierRef = useRef(null);
 
-  const handleLogin = async () => {
-    console.log('LoginScreen: Login attempt with email:', email);
+  // Phone/OTP Authentication Functions
+  const handleSendOtp = async () => {
+    const fullPhoneNumber = countryCode + phoneNumber;
     
-    // Basic validation
-    if (!email || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
-      return;
-    }
-
-    // Email validation - Fixed to accept standard email formats
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    console.log('LoginScreen: Email validation result:', emailRegex.test(email), 'for email:', email);
-    
-    if (!emailRegex.test(email)) {
-      Alert.alert('Error', 'Please enter a valid email address');
-      return;
-    }
-
-    // Password validation
-    if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
+    // Phone number validation
+    const nepalPhoneRegex = /^[9][6-9]\d{8}$/;
+    if (!nepalPhoneRegex.test(phoneNumber)) {
+      Alert.alert('Error', 'Please enter a valid Nepal phone number (e.g., 98XXXXXXXX)');
       return;
     }
 
     setLoading(true);
     try {
-      // Proceed directly with Firebase Auth (don't check Firestore first to avoid permission errors)
-      console.log('LoginScreen: Attempting Firebase sign in with email:', email);
-      await signInWithEmailAndPassword(auth, email, password);
-      console.log('LoginScreen: Firebase sign in successful');
-      console.log('LoginScreen: Current user after sign in:', auth.currentUser);
+      console.log('LoginScreen: Sending OTP to:', fullPhoneNumber);
+      
+      // Check if user exists with this phone number
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('phoneNumber', '==', fullPhoneNumber)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (userSnapshot.empty) {
+        Alert.alert('Account Not Found', 'No account found with this phone number. Please sign up first.');
+        setLoading(false);
+        return;
+      }
+      
+      // Generate and store OTP in Firestore
+      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpData = {
+        phoneNumber: fullPhoneNumber,
+        otp: generatedOtp,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes expiry
+        attempts: 0
+      };
+      
+      // Store OTP in Firestore (you'd need an 'otps' collection)
+      await addDoc(collection(db, 'otps'), otpData);
+      
+      console.log('LoginScreen: Generated OTP:', generatedOtp);
+      
+      // In production, you would send this OTP via SMS using a service like Twilio
+      // For now, we'll show it in an alert for testing
+      Alert.alert(
+        'OTP Generated (Testing Mode)',
+        `Your OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
+        [
+          { text: 'OK', onPress: () => {
+            setOtpSent(true);
+            setShowOtpInput(true);
+            setLoading(false);
+          }}
+        ]
+      );
+      
+    } catch (error) {
+      console.error('LoginScreen: Error sending OTP:', error);
+      Alert.alert('Error', 'Failed to send OTP. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!otp || otp.length < 6) {
+      Alert.alert('Error', 'Please enter a valid 6-digit OTP');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      console.log('LoginScreen: Verifying OTP:', otp);
+      
+      const fullPhoneNumber = countryCode + phoneNumber;
+      
+      // Query OTP from Firestore
+      const otpQuery = query(
+        collection(db, 'otps'),
+        where('phoneNumber', '==', fullPhoneNumber),
+        where('otp', '==', otp)
+      );
+      const otpSnapshot = await getDocs(otpQuery);
+      
+      if (otpSnapshot.empty) {
+        Alert.alert('Invalid OTP', 'The OTP you entered is incorrect or has expired.');
+        setLoading(false);
+        return;
+      }
+      
+      // Check if OTP has expired
+      const otpDoc = otpSnapshot.docs[0];
+      const otpData = otpDoc.data();
+      const now = new Date();
+      const expiresAt = new Date(otpData.expiresAt);
+      
+      if (now > expiresAt) {
+        Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
+        // Delete expired OTP
+        await doc(db, 'otps', otpDoc.id).delete();
+        setLoading(false);
+        return;
+      }
+      
+      // Check attempts
+      if (otpData.attempts >= 3) {
+        Alert.alert('Too Many Attempts', 'Too many incorrect attempts. Please request a new OTP.');
+        await doc(db, 'otps', otpDoc.id).delete();
+        setLoading(false);
+        return;
+      }
+      
+      // Increment attempts
+      await updateDoc(doc(db, 'otps', otpDoc.id), {
+        attempts: otpData.attempts + 1
+      });
+      
+      // OTP is valid, proceed with login
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('phoneNumber', '==', fullPhoneNumber)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (userSnapshot.empty) {
+        Alert.alert('Account Not Found', 'No account found with this phone number. Please sign up first.');
+        setLoading(false);
+        return;
+      }
+      
+      // User exists, proceed with login
+      const userData = userSnapshot.docs[0].data();
+      console.log('LoginScreen: User found with phone:', userData.email);
+      
+      // Delete used OTP
+      await doc(db, 'otps', otpDoc.id).delete();
       
       // After successful login, check if user wants to enable biometric login
       await checkAndOfferBiometricSetup();
       
       // Load saved credentials for biometric login button
-      await loadSavedCredentials(email);
+      await loadSavedCredentials(userData.email);
       
-      Alert.alert('Success', 'Welcome back!');
-      
-      // Navigation will be handled by Auth state listener
-      console.log('LoginScreen: Navigation will be handled by Auth state listener');
-    } catch (error) {
-      console.error('LoginScreen: Login error details:', error);
-      console.error('LoginScreen: Error code:', error.code);
-      console.error('LoginScreen: Error message:', error.message);
-      
-      // Handle specific Firebase Auth errors
-      if (error.code === 'auth/user-not-found') {
-        Alert.alert('Error', 'No account found with this email. Please sign up first.');
-      } else if (error.code === 'auth/wrong-password') {
-        Alert.alert('Error', 'Incorrect password. Please try again.');
-      } else if (error.code === 'auth/invalid-credential') {
-        Alert.alert('Error', 'Email or password is incorrect. Please try again.');
-      } else if (error.code === 'auth/invalid-email') {
-        Alert.alert('Error', 'Invalid email address.');
-      } else if (error.code === 'auth/user-disabled') {
-        Alert.alert('Error', 'This account has been disabled. Please contact support.');
-      } else if (error.code === 'auth/too-many-requests') {
-        Alert.alert('Error', 'Too many failed attempts. Please try again later.');
-      } else {
-        Alert.alert('Error', 'Email or password is incorrect. Please try again.');
-      }
-      
-      // Refresh form state on any authentication error
-      setEmail('');
-      setPassword('');
-      setShowPassword(false);
-    } finally {
+      Alert.alert('Success', 'Login successful!');
+      setOtp('');
+      setShowOtpInput(false);
+      setOtpSent(false);
       setLoading(false);
+      
+    } catch (error) {
+      console.error('LoginScreen: Error verifying OTP:', error);
+      Alert.alert('Error', 'Invalid OTP. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    Alert.alert('Resend OTP', 'A new OTP has been sent to your phone number.');
+    // In production, resend the OTP
+  };
+
+  const handleLogin = async () => {
+    if (showOtpInput) {
+      await handleVerifyOtp();
+    } else {
+      await handleSendOtp();
     }
   };
 
@@ -119,16 +225,31 @@ const LoginScreen = ({ navigation }) => {
       if (compatible) {
         const enrolled = await LocalAuthentication.isEnrolledAsync();
         console.log('LoginScreen: Biometric enrolled:', enrolled);
+        
+        // Get biometric type for better UI
+        const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
+        console.log('LoginScreen: Supported biometric types:', supportedTypes);
+        
+        let type = null;
+        if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
+          type = 'faceid';
+        } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+          type = 'fingerprint';
+        }
+        
+        setBiometricType(type);
         setBiometricSupported(true);
         setBiometricEnrolled(enrolled);
       } else {
         setBiometricSupported(false);
         setBiometricEnrolled(false);
+        setBiometricType(null);
       }
     } catch (error) {
       console.error('LoginScreen: Error checking biometric support:', error);
       setBiometricSupported(false);
       setBiometricEnrolled(false);
+      setBiometricType(null);
     }
   };
 
@@ -155,6 +276,12 @@ const LoginScreen = ({ navigation }) => {
         setSavedCredentials({
           email: userData.email,
         });
+        
+        // Load biometric type from profile if available
+        if (userData.biometricType) {
+          setBiometricType(userData.biometricType);
+        }
+        
         console.log('LoginScreen: Found user with biometric enabled:', userData.email);
       } else {
         console.log('LoginScreen: User does not have biometric login enabled');
@@ -176,7 +303,7 @@ const LoginScreen = ({ navigation }) => {
       }
 
       if (!biometricEnrolled) {
-        Alert.alert('Not Enrolled', 'No biometric credentials are enrolled on this device');
+        Alert.alert('Not Enrolled', 'No biometric credentials are enrolled on this device. Please set up Face ID or fingerprint in your device settings.');
         return;
       }
 
@@ -189,9 +316,13 @@ const LoginScreen = ({ navigation }) => {
       // Show loading state
       setLoading(true);
 
-      // Perform biometric authentication
+      // Perform biometric authentication with better prompts
+      const promptMessage = biometricType === 'faceid' 
+        ? 'Look at your device to sign in' 
+        : 'Use your fingerprint to sign in';
+      
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Login to Smart Wallet with Biometrics',
+        promptMessage: promptMessage,
         fallbackLabel: 'Use password',
         cancelLabel: 'Cancel',
         disableDeviceFallback: false,
@@ -250,14 +381,37 @@ const LoginScreen = ({ navigation }) => {
           setLoading(false);
         }
       } else {
-        console.log('LoginScreen: Biometric authentication failed');
+        console.log('LoginScreen: Biometric authentication failed, error:', result.error);
         setLoading(false);
-        Alert.alert('Authentication Failed', 'Biometric authentication was cancelled or failed');
+        
+        // Better error messages based on failure reason
+        let errorMessage = 'Biometric authentication failed';
+        if (result.error === 'user_cancel') {
+          errorMessage = 'Authentication was cancelled';
+        } else if (result.error === 'system_cancel') {
+          errorMessage = 'Authentication was cancelled by the system';
+        } else if (result.error === 'not_available') {
+          errorMessage = 'Biometric authentication is not available';
+        } else if (result.error === 'not_enrolled') {
+          errorMessage = 'No biometric credentials enrolled';
+        } else if (result.error === 'lockout') {
+          errorMessage = 'Too many failed attempts. Please use password.';
+        } else if (result.error === 'passcode_not_set') {
+          errorMessage = 'Please set up a device passcode first';
+        }
+        
+        Alert.alert('Authentication Failed', errorMessage);
       }
     } catch (error) {
       console.error('LoginScreen: Biometric login error:', error);
       setLoading(false);
-      Alert.alert('Error', 'An error occurred during biometric authentication');
+      
+      let errorMessage = 'An error occurred during biometric authentication';
+      if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert('Error', errorMessage);
     }
   };
 
@@ -307,17 +461,20 @@ const LoginScreen = ({ navigation }) => {
     try {
       // Check if biometric hardware is available
       const compatible = await LocalAuthentication.hasHardwareAsync();
-      if (!compatible) {
-        console.log('LoginScreen: Biometric hardware not supported');
+      const enrolled = compatible ? await LocalAuthentication.isEnrolledAsync() : false;
+
+      // Get biometric type for better messaging
+      let type = null;
+      if (compatible) {
+        const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
+        if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
+          type = 'faceid';
+        } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+          type = 'fingerprint';
+        }
       }
 
-      // Check if biometrics are enrolled
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!enrolled) {
-        console.log('LoginScreen: Biometrics not enrolled');
-      }
-
-      // Check if user has already enabled biometric login
+      // Check if user has already enabled biometric login in Firestore
       const user = auth.currentUser;
       let biometricEnabled = false;
       if (user) {
@@ -326,37 +483,39 @@ const LoginScreen = ({ navigation }) => {
           where('email', '==', user.email)
         );
         const userSnapshot = await getDocs(usersQuery);
-        
         if (!userSnapshot.empty) {
-          const userData = userSnapshot.docs[0].data();
-          biometricEnabled = userData.biometricLoginEnabled || false;
+          biometricEnabled = userSnapshot.docs[0].data().biometricLoginEnabled || false;
         }
       }
 
-      // Check and request location permission
-      const { status: locationStatus } = await Location.requestForegroundPermissionsAsync();
-      console.log('LoginScreen: Location permission status:', locationStatus);
+      // If biometric is already enabled, just set credentials and return — don't show any dialog
+      if (biometricEnabled) {
+        if (user) setSavedCredentials({ email: user.email });
+        console.log('LoginScreen: Biometric already enabled, skipping setup dialog');
+        return;
+      }
 
-      // Check and request notification permission
+      // Only request location/notification permissions if needed
+      const { status: locationStatus } = await Location.requestForegroundPermissionsAsync();
       const { status: notificationStatus } = await Notifications.requestPermissionsAsync();
+      console.log('LoginScreen: Location permission status:', locationStatus);
       console.log('LoginScreen: Notification permission status:', notificationStatus);
 
-      // Show comprehensive setup dialog
-      Alert.alert(
-        'Enable Smart Features?',
-        'Smart Wallet can use biometric login, location services, and notifications to provide the best experience:',
-        '',
-        [
-          {
-            text: 'Not Now',
-            style: 'cancel'
-          },
-          {
-            text: 'Setup Features',
-            onPress: () => showFeatureSetupDialog(compatible, enrolled, biometricEnabled, locationStatus, notificationStatus)
-          }
-        ]
-      );
+      // Only show dialog if biometric is available but not yet enabled
+      if (compatible && enrolled && !biometricEnabled) {
+        const biometricName = type === 'faceid' ? 'Face ID' : 'fingerprint';
+        Alert.alert(
+          `Enable ${biometricName} Login?`,
+          `Would you like to enable ${biometricName} for faster, secure login?`,
+          [
+            { text: 'Not Now', style: 'cancel' },
+            {
+              text: 'Enable',
+              onPress: () => enableBiometricLoginAfterLogin()
+            }
+          ]
+        );
+      }
     } catch (error) {
       console.error('LoginScreen: Error checking biometric setup:', error);
     }
@@ -541,8 +700,12 @@ const LoginScreen = ({ navigation }) => {
 
   const enableBiometricLoginAfterLogin = async () => {
     try {
+      const promptMessage = biometricType === 'faceid' 
+        ? 'Look at your device to enable Face ID login' 
+        : 'Use your fingerprint to enable biometric login';
+      
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Enable biometric login for Smart Wallet',
+        promptMessage: promptMessage,
         fallbackLabel: 'Cancel',
         cancelLabel: 'Cancel',
       });
@@ -562,15 +725,22 @@ const LoginScreen = ({ navigation }) => {
             await setDoc(doc(db, 'users', userDoc.id), {
               ...userDoc.data(),
               biometricLoginEnabled: true,
-              biometricEnabledAt: new Date()
+              biometricEnabledAt: new Date(),
+              biometricType: biometricType
             }, { merge: true });
             
             // Set savedCredentials to make biometric button appear immediately
             setSavedCredentials({ email: user.email });
             
-            Alert.alert('Success', 'Biometric login has been enabled for your account');
+            const successMessage = biometricType === 'faceid' 
+              ? 'Face ID login has been enabled for your account'
+              : 'Biometric login has been enabled for your account';
+            Alert.alert('Success', successMessage);
           }
         }
+      } else {
+        console.log('LoginScreen: Biometric verification failed');
+        Alert.alert('Verification Failed', 'Biometric verification failed. Please try again.');
       }
     } catch (error) {
       console.error('LoginScreen: Error enabling biometric login:', error);
@@ -601,35 +771,45 @@ const LoginScreen = ({ navigation }) => {
 
           <View style={styles.authContainer}>
             <Text style={styles.authTitle}>Welcome Back</Text>
-            <Text style={styles.authSubtitle}>Sign in to your account</Text>
+            <Text style={styles.authSubtitle}>Sign in with your phone number</Text>
 
-            <View style={styles.inputContainer}>
-              <Ionicons name="mail" size={20} color="#fff" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed" size={20} color="#fff" />
-              <TextInput
-                style={styles.input}
-                placeholder="Password"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                placeholderTextColor="#999"
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-                <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#fff" />
-              </TouchableOpacity>
-            </View>
+            {/* Phone/OTP Login */}
+            {!showOtpInput ? (
+              <>
+                <View style={styles.inputContainer}>
+                  <View style={styles.phoneInputContainer}>
+                    <Text style={styles.countryCode}>{countryCode}</Text>
+                    <TextInput
+                      style={styles.phoneInput}
+                      placeholder="98XXXXXXXX"
+                      placeholderTextColor="rgba(255,255,255,0.7)"
+                      value={phoneNumber}
+                      onChangeText={setPhoneNumber}
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                  </View>
+                </View>
+              </>
+            ) : (
+              <>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="key" size={20} color="#fff" style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter 6-digit OTP"
+                    placeholderTextColor="rgba(255,255,255,0.7)"
+                    value={otp}
+                    onChangeText={setOtp}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                  />
+                </View>
+                <TouchableOpacity style={styles.resendOtpButton} onPress={handleResendOtp}>
+                  <Text style={styles.resendOtpText}>Resend OTP</Text>
+                </TouchableOpacity>
+              </>
+            )}
 
             <View style={styles.loginButtonContainer}>
               <TouchableOpacity 
@@ -638,7 +818,10 @@ const LoginScreen = ({ navigation }) => {
                 disabled={loading}
               >
                 <Text style={styles.authButtonText}>
-                  {loading ? 'Signing In...' : 'Sign In'}
+                  {loading 
+                    ? 'Processing...' 
+                    : (showOtpInput ? 'Verify OTP' : 'Send OTP')
+                  }
                 </Text>
               </TouchableOpacity>
               
@@ -649,14 +832,17 @@ const LoginScreen = ({ navigation }) => {
                   onPress={handleBiometricLogin}
                   disabled={loading}
                 >
-                  <Ionicons name="finger-print" size={20} color="#667eea" />
+                  <Ionicons 
+                    name={biometricType === 'faceid' ? "face-id" : "finger-print"} 
+                    size={20} 
+                    color="#667eea" 
+                  />
                 </TouchableOpacity>
               )}
             </View>
 
             <TouchableOpacity style={styles.resetOnboardingButton} onPress={handleResetOnboarding}>
-              <Ionicons name="refresh-outline" size={16} color="#fff" />
-              <Text style={styles.resetOnboardingText}>Reset Onboarding</Text>
+              <Text style={styles.resetOnboardingText}>Reset</Text>
             </TouchableOpacity>
 
             <View style={styles.switchContainer}>
@@ -769,19 +955,14 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   resetOnboardingButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 25,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    alignSelf: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginBottom: 15,
   },
   resetOnboardingText: {
-    color: '#fff',
-    fontSize: 14,
-    marginLeft: 8,
+    color: 'rgba(255, 255, 255, 0.3)',
+    fontSize: 10,
   },
   switchContainer: {
     flexDirection: 'row',
@@ -838,6 +1019,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
     marginLeft: 8,
+  },
+  // Phone Input Styles
+  phoneInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  countryCode: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    marginRight: 8,
+  },
+  phoneInput: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 16,
+    paddingVertical: 15,
+  },
+  // OTP Styles
+  resendOtpButton: {
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  resendOtpText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });
 

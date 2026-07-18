@@ -1,6 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Allow unauthenticated access for OTP collection (for phone authentication)
+    match /otps/{otpId} {
+      allow create: if true;
+      allow read, update, delete: if request.auth != null;
+    }
+    
+    // Allow unauthenticated read access to users collection for phone number checking
+    match /users/{userId} {
+      allow read: if true;
+      allow create, update, delete: if request.auth != null;
+    }
+    
+    // Default rule for other collections
     match /{document=**} {
       allow read, write: if request.auth != null;
     }

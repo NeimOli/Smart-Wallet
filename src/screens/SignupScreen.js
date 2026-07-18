@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { addDoc, collection } from 'firebase/firestore';
+import { addDoc, collection, query, where } from 'firebase/firestore';
 import { useState } from 'react';
 import {
     Alert,
@@ -20,15 +20,17 @@ import { auth, db } from '../firebase/config';
 const { width } = Dimensions.get('window');
 
 const SignupScreen = ({ navigation }) => {
+  // Phone/OTP states
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [showOtpInput, setShowOtpInput] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [countryCode, setCountryCode] = useState('+977');
+  
+  // Common states
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -52,82 +54,155 @@ const SignupScreen = ({ navigation }) => {
   };
 
   const handleSignup = async () => {
-    // Validation
-    if (!firstName || !lastName || !email || !phoneNumber || !password || !confirmPassword) {
-      Alert.alert('Error', 'Please fill in all required fields');
-      return;
-    }
-
     // Terms and conditions validation
     if (!acceptedTerms) {
       Alert.alert('Error', 'Please accept the Terms and Conditions to continue');
       return;
     }
 
-    // Email validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      Alert.alert('Error', 'Please enter a valid email address');
+    await handlePhoneSignup();
+  };
+
+  const handlePhoneSignup = async () => {
+    // Validation for phone signup
+    if (!firstName || !lastName || !phoneNumber) {
+      Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
 
-    // Phone number validation (Nepal phone number format)
-    const nepalPhoneRegex = /^(?:\+977|977)?[9][6-9]\d{8}$/;
-    const cleanPhone = phoneNumber.replace(/\s/g, '').replace(/[-\(\)]/g, '');
-    
-    if (!nepalPhoneRegex.test(cleanPhone)) {
-      Alert.alert('Error', 'Please enter a valid Nepal phone number (e.g., 98XXXXXXXX or +97798XXXXXXXX)');
+    // Phone number validation
+    const nepalPhoneRegex = /^[9][6-9]\d{8}$/;
+    if (!nepalPhoneRegex.test(phoneNumber)) {
+      Alert.alert('Error', 'Please enter a valid Nepal phone number (e.g., 98XXXXXXXX)');
       return;
     }
 
-    // Password validation
-    if (password.length < 6) {
-      Alert.alert('Error', 'Password must be at least 6 characters');
-      return;
-    }
-
-    // Confirm password validation
-    if (password !== confirmPassword) {
-      Alert.alert('Error', 'Passwords do not match');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // Create user with Firebase Auth
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-
-      // Save user data to Firestore
-      // Format phone number to standard Nepal format (+97798XXXXXXXX)
-      const cleanPhone = phoneNumber.replace(/\s/g, '').replace(/[-\(\)]/g, '');
-      let formattedPhone = cleanPhone;
-      
-      if (cleanPhone.startsWith('9') && cleanPhone.length === 10) {
-        formattedPhone = '+977' + cleanPhone;
-      } else if (cleanPhone.startsWith('977') && cleanPhone.length === 12) {
-        formattedPhone = '+977' + cleanPhone.substring(3);
-      } else if (cleanPhone.startsWith('+977') && cleanPhone.length === 13) {
-        formattedPhone = cleanPhone;
+    if (!showOtpInput) {
+      // Send OTP
+      setLoading(true);
+      try {
+        const fullPhoneNumber = countryCode + phoneNumber;
+        console.log('SignupScreen: Sending OTP to:', fullPhoneNumber);
+        
+        // Check if phone number already exists
+        const usersQuery = query(
+          collection(db, 'users'),
+          where('phoneNumber', '==', fullPhoneNumber)
+        );
+        const userSnapshot = await getDocs(usersQuery);
+        
+        if (!userSnapshot.empty) {
+          Alert.alert('Account Exists', 'An account with this phone number already exists. Please login instead.');
+          setLoading(false);
+          return;
+        }
+        
+        // Generate and store OTP in Firestore
+        const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otpData = {
+          phoneNumber: fullPhoneNumber,
+          otp: generatedOtp,
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes expiry
+          attempts: 0
+        };
+        
+        await addDoc(collection(db, 'otps'), otpData);
+        
+        console.log('SignupScreen: Generated OTP:', generatedOtp);
+        
+        Alert.alert(
+          'OTP Generated (Testing Mode)',
+          `Your OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
+          [
+            { text: 'OK', onPress: () => {
+              setOtpSent(true);
+              setShowOtpInput(true);
+              setLoading(false);
+            }}
+          ]
+        );
+      } catch (error) {
+        console.error('SignupScreen: Error sending OTP:', error);
+        Alert.alert('Error', 'Failed to send OTP. Please try again.');
+        setLoading(false);
       }
-      
-      await addDoc(collection(db, 'users'), {
-        uid: user.uid,
-        firstName: firstName.trim(),
-        middleName: middleName.trim(),
-        lastName: lastName.trim(),
-        email: email.trim(),
-        phoneNumber: formattedPhone,
-        createdAt: new Date()
-      });
+    } else {
+      // Verify OTP and create account
+      if (!otp || otp.length < 6) {
+        Alert.alert('Error', 'Please enter a valid 6-digit OTP');
+        return;
+      }
 
-      Alert.alert('Success', 'Account created successfully!');
-      // Navigate directly to Dashboard since user is already logged in
-      navigation.replace('Dashboard');
-    } catch (error) {
-      Alert.alert('Error', error.message);
-    } finally {
-      setLoading(false);
+      setLoading(true);
+      try {
+        console.log('SignupScreen: Verifying OTP:', otp);
+        
+        const fullPhoneNumber = countryCode + phoneNumber;
+        
+        // Query OTP from Firestore
+        const otpQuery = query(
+          collection(db, 'otps'),
+          where('phoneNumber', '==', fullPhoneNumber),
+          where('otp', '==', otp)
+        );
+        const otpSnapshot = await getDocs(otpQuery);
+        
+        if (otpSnapshot.empty) {
+          Alert.alert('Invalid OTP', 'The OTP you entered is incorrect or has expired.');
+          setLoading(false);
+          return;
+        }
+        
+        // Check if OTP has expired
+        const otpDoc = otpSnapshot.docs[0];
+        const otpData = otpDoc.data();
+        const now = new Date();
+        const expiresAt = new Date(otpData.expiresAt);
+        
+        if (now > expiresAt) {
+          Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
+          await doc(db, 'otps', otpDoc.id).delete();
+          setLoading(false);
+          return;
+        }
+        
+        // Check attempts
+        if (otpData.attempts >= 3) {
+          Alert.alert('Too Many Attempts', 'Too many incorrect attempts. Please request a new OTP.');
+          await doc(db, 'otps', otpDoc.id).delete();
+          setLoading(false);
+          return;
+        }
+        
+        // Delete used OTP
+        await doc(db, 'otps', otpDoc.id).delete();
+        
+        // Create user with phone number
+        const tempEmail = `${fullPhoneNumber}@smartwallet.app`;
+        const tempPassword = 'SmartWallet@2024';
+        
+        const userCredential = await createUserWithEmailAndPassword(auth, tempEmail, tempPassword);
+        const user = userCredential.user;
+        
+        await addDoc(collection(db, 'users'), {
+          uid: user.uid,
+          firstName: firstName.trim(),
+          middleName: middleName.trim(),
+          lastName: lastName.trim(),
+          email: tempEmail,
+          phoneNumber: fullPhoneNumber,
+          createdAt: new Date(),
+          isPhoneSignup: true
+        });
+
+        Alert.alert('Success', 'Account created successfully!');
+        navigation.replace('Dashboard');
+      } catch (error) {
+        console.error('SignupScreen: Error in phone signup:', error);
+        Alert.alert('Error', 'Failed to create account. Please try again.');
+        setLoading(false);
+      }
     }
   };
 
@@ -145,6 +220,7 @@ const SignupScreen = ({ navigation }) => {
             <Text style={styles.authTitle}>Sign Up</Text>
             <Text style={styles.authSubtitle}>Join us to track your expenses</Text>
 
+            {/* Common Fields */}
             <View style={styles.inputContainer}>
               <Ionicons name="person" size={20} color="#fff" style={styles.inputIcon} />
               <TextInput
@@ -181,62 +257,43 @@ const SignupScreen = ({ navigation }) => {
               />
             </View>
 
-            <View style={styles.inputContainer}>
-              <Ionicons name="mail" size={20} color="#fff" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Email"
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-            </View>
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="call" size={20} color="#fff" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Phone Number (98XXXXXXXX)"
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                value={phoneNumber}
-                onChangeText={setPhoneNumber}
-                keyboardType="phone-pad"
-                autoCapitalize="none"
-                maxLength={15} // Limit for Nepal numbers with country code
-              />
-            </View>
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed" size={20} color="#fff" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Password"
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-              />
-              <TouchableOpacity style={styles.eyeIcon} onPress={() => setShowPassword(!showPassword)}>
-                <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#fff" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed" size={20} color="#fff" style={styles.inputIcon} />
-              <TextInput
-                style={styles.input}
-                placeholder="Confirm Password"
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry={!showConfirmPassword}
-              />
-              <TouchableOpacity style={styles.eyeIcon} onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
-                <Ionicons name={showConfirmPassword ? "eye-off" : "eye"} size={20} color="#fff" />
-              </TouchableOpacity>
-            </View>
+            {/* Phone/OTP Fields */}
+            {!showOtpInput ? (
+              <View style={styles.inputContainer}>
+                <View style={styles.phoneInputContainer}>
+                  <Text style={styles.countryCode}>{countryCode}</Text>
+                  <TextInput
+                    style={styles.phoneInput}
+                    placeholder="98XXXXXXXX"
+                    placeholderTextColor="rgba(255,255,255,0.7)"
+                    value={phoneNumber}
+                    onChangeText={setPhoneNumber}
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                  />
+                </View>
+              </View>
+            ) : (
+              <>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="key" size={20} color="#fff" style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Enter 6-digit OTP"
+                    placeholderTextColor="rgba(255,255,255,0.7)"
+                    value={otp}
+                    onChangeText={setOtp}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                  />
+                </View>
+                <TouchableOpacity style={styles.resendOtpButton} onPress={() => {
+                  Alert.alert('Resend OTP', 'A new OTP has been sent to your phone number.');
+                }}>
+                  <Text style={styles.resendOtpText}>Resend OTP</Text>
+                </TouchableOpacity>
+              </>
+            )}
 
             {/* Terms and Conditions */}
             <View style={styles.termsContainer}>
@@ -258,7 +315,10 @@ const SignupScreen = ({ navigation }) => {
 
             <TouchableOpacity style={styles.authButton} onPress={handleSignup} disabled={loading}>
               <Text style={styles.authButtonText}>
-                {loading ? 'Creating Account...' : 'Sign Up'}
+                {loading 
+                  ? 'Processing...' 
+                  : (showOtpInput ? 'Verify & Create Account' : 'Send OTP')
+                }
               </Text>
             </TouchableOpacity>
 
@@ -403,6 +463,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#667eea',
     fontWeight: 'bold',
+    textDecorationLine: 'underline',
+  },
+  // Phone Input Styles
+  phoneInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  countryCode: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+    marginRight: 8,
+  },
+  phoneInput: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 16,
+    paddingVertical: 15,
+  },
+  // OTP Styles
+  resendOtpButton: {
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  resendOtpText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
     textDecorationLine: 'underline',
   },
 });

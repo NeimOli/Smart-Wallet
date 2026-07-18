@@ -258,10 +258,6 @@ const LocationPermissionScreen = ({ navigation }) => {
                 </Text>
               )}
             </TouchableOpacity>
-            
-            <TouchableOpacity style={styles.skipButton} onPress={skipPermission}>
-              <Text style={styles.skipButtonText}>Skip for Now</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>

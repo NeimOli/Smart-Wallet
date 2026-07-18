@@ -5,35 +5,34 @@ import * as ImagePicker from 'expo-image-picker';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  setDoc,
-  updateDoc,
-  where
+    addDoc,
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    query,
+    setDoc,
+    updateDoc,
+    where
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  Image,
-  Linking,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    Dimensions,
+    Linking,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
-import { PieChart, LineChart } from 'react-native-chart-kit';
-import { db, auth } from '../firebase/config';
+import { LineChart, PieChart } from 'react-native-chart-kit';
+import { auth, db } from '../firebase/config';
+import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
 
 const DashboardScreen = ({ navigation, route }) => {
@@ -87,6 +86,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [biometricEnrolled, setBiometricEnrolled] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [isBiometricLogin, setIsBiometricLogin] = useState(false);
+  const [biometricType, setBiometricType] = useState(null); // 'faceid', 'fingerprint', or null
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [showSendMoneyModal, setShowSendMoneyModal] = useState(false);
   const [cameraPermission, setCameraPermission] = useState(null);
@@ -311,7 +311,7 @@ const DashboardScreen = ({ navigation, route }) => {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     
-    const recentExpenses = dataToUse.filter(expense => {
+    const recentExpenses = expensesToAnalyze.filter(expense => {
       const expenseDate = new Date(expense.date);
       return expenseDate >= thirtyDaysAgo && expense.type === 'expense';
     });
@@ -333,7 +333,6 @@ const DashboardScreen = ({ navigation, route }) => {
 
     const spendingTrend = transactionCount > 1 ? 'increasing' : 'stable';
     
-    const dataToUse = expensesToAnalyze;
     const analyticsData = {
       totalSpent,
       totalIncome,
@@ -343,7 +342,7 @@ const DashboardScreen = ({ navigation, route }) => {
       spendingTrend,
       budgetUtilization,
       averageDailySpending,
-      transactionCount: dataToUse.length,
+      transactionCount: expensesToAnalyze.length,
       last7DaysData: {
         labels: Array.from({length: 7}).map((_, i) => {
           const d = new Date();
@@ -359,7 +358,7 @@ const DashboardScreen = ({ navigation, route }) => {
             const nextD = new Date(d);
             nextD.setDate(d.getDate() + 1);
             
-            return dataToUse.filter(exp => {
+            return expensesToAnalyze.filter(exp => {
               if (exp.type !== 'expense') return false;
               const expDate = new Date(exp.date);
               return expDate >= d && expDate < nextD;
@@ -566,28 +565,50 @@ const DashboardScreen = ({ navigation, route }) => {
       if (compatible) {
         const enrolled = await LocalAuthentication.isEnrolledAsync();
         console.log('DashboardScreen: Biometric enrolled:', enrolled);
+        
+        // Get biometric type for better UI
+        const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
+        console.log('DashboardScreen: Supported biometric types:', supportedTypes);
+        
+        let type = null;
+        if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
+          type = 'faceid';
+        } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
+          type = 'fingerprint';
+        }
+        
+        setBiometricType(type);
         setBiometricSupported(true);
         setBiometricEnrolled(enrolled);
       } else {
         setBiometricSupported(false);
         setBiometricEnrolled(false);
+        setBiometricType(null);
       }
     } catch (error) {
       console.error('DashboardScreen: Error checking biometric support:', error);
       setBiometricSupported(false);
       setBiometricEnrolled(false);
+      setBiometricType(null);
     }
   };
 
   const loadBiometricSettings = async () => {
     if (userProfile) {
       setBiometricEnabled(userProfile.biometricLoginEnabled || false);
+      // Load biometric type from profile if available
+      if (userProfile.biometricType) {
+        setBiometricType(userProfile.biometricType);
+      }
     }
   };
 
   const toggleBiometricLogin = async () => {
     if (!biometricSupported || !biometricEnrolled) {
-      Alert.alert('Not Available', 'Biometric authentication is not available on this device');
+      const message = biometricType === 'faceid' 
+        ? 'Face ID is not available on this device. Please set up Face ID in your device settings.'
+        : 'Biometric authentication is not available on this device. Please set up fingerprint in your device settings.';
+      Alert.alert('Not Available', message);
       return;
     }
 
@@ -606,55 +627,64 @@ const DashboardScreen = ({ navigation, route }) => {
   };
 
   const enableBiometricLogin = async () => {
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Enable biometric login for Smart Wallet',
-      fallbackLabel: 'Cancel',
-      cancelLabel: 'Cancel',
-    });
+    try {
+      // First, verify biometric authentication before enabling
+      const promptMessage = biometricType === 'faceid' 
+        ? 'Look at your device to enable Face ID login' 
+        : 'Use your fingerprint to enable biometric login';
+      
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: promptMessage,
+        fallbackLabel: 'Cancel',
+        cancelLabel: 'Cancel',
+      });
 
-    if (result.success) {
-      // Update Firestore with biometric enabled
+      if (!result.success) {
+        console.log('DashboardScreen: Biometric verification failed');
+        Alert.alert('Verification Failed', 'Biometric verification failed. Please try again.');
+        return;
+      }
+
       const usersQuery = query(
         collection(db, 'users'),
         where('email', '==', userProfile.email)
       );
       const userSnapshot = await getDocs(usersQuery);
-      
+
       if (!userSnapshot.empty) {
         const userDoc = userSnapshot.docs[0];
         await setDoc(doc(db, 'users', userDoc.id), {
           ...userDoc.data(),
           biometricLoginEnabled: true,
-          biometricEnabledAt: new Date()
+          biometricEnabledAt: new Date(),
+          biometricType: biometricType
         }, { merge: true });
-        
+
         setBiometricEnabled(true);
         setUserProfile({
           ...userProfile,
           biometricLoginEnabled: true,
-          biometricEnabledAt: new Date()
         });
         
-        Alert.alert('Success', 'Biometric login has been enabled for your account');
+        const successMessage = biometricType === 'faceid' 
+          ? 'Face ID login has been enabled for your account'
+          : 'Biometric login has been enabled for your account';
+        Alert.alert('Success', successMessage);
       }
+    } catch (error) {
+      console.error('DashboardScreen: Error enabling biometric:', error);
+      Alert.alert('Error', 'Failed to enable biometric login');
     }
   };
 
   const disableBiometricLogin = async () => {
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Disable biometric login for Smart Wallet',
-      fallbackLabel: 'Cancel',
-      cancelLabel: 'Cancel',
-    });
-
-    if (result.success) {
-      // Update Firestore with biometric disabled
+    try {
       const usersQuery = query(
         collection(db, 'users'),
         where('email', '==', userProfile.email)
       );
       const userSnapshot = await getDocs(usersQuery);
-      
+
       if (!userSnapshot.empty) {
         const userDoc = userSnapshot.docs[0];
         await setDoc(doc(db, 'users', userDoc.id), {
@@ -662,16 +692,60 @@ const DashboardScreen = ({ navigation, route }) => {
           biometricLoginEnabled: false,
           biometricDisabledAt: new Date()
         }, { merge: true });
-        
+
         setBiometricEnabled(false);
         setUserProfile({
           ...userProfile,
           biometricLoginEnabled: false,
-          biometricDisabledAt: new Date()
         });
         
         Alert.alert('Success', 'Biometric login has been disabled for your account');
       }
+    } catch (error) {
+      console.error('DashboardScreen: Error disabling biometric:', error);
+      Alert.alert('Error', 'Failed to disable biometric login');
+    }
+  };
+
+  const testBiometricAuthentication = async () => {
+    try {
+      const promptMessage = biometricType === 'faceid' 
+        ? 'Look at your device to test Face ID' 
+        : 'Use your fingerprint to test biometric authentication';
+      
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: promptMessage,
+        fallbackLabel: 'Cancel',
+        cancelLabel: 'Cancel',
+      });
+
+      if (result.success) {
+        Alert.alert(
+          'Authentication Successful',
+          biometricType === 'faceid' 
+            ? 'Face ID is working correctly! You can use it for login.' 
+            : 'Fingerprint authentication is working correctly! You can use it for login.',
+          [{ text: 'OK' }]
+        );
+      } else {
+        let errorMessage = 'Authentication failed';
+        if (result.error === 'user_cancel') {
+          errorMessage = 'Authentication was cancelled';
+        } else if (result.error === 'system_cancel') {
+          errorMessage = 'Authentication was cancelled by the system';
+        } else if (result.error === 'not_available') {
+          errorMessage = 'Biometric authentication is not available';
+        } else if (result.error === 'not_enrolled') {
+          errorMessage = 'No biometric credentials enrolled';
+        } else if (result.error === 'lockout') {
+          errorMessage = 'Too many failed attempts. Please try again later.';
+        }
+        
+        Alert.alert('Authentication Failed', errorMessage);
+      }
+    } catch (error) {
+      console.error('DashboardScreen: Error testing biometric authentication:', error);
+      Alert.alert('Error', 'Failed to test biometric authentication');
     }
   };
 
@@ -1184,6 +1258,42 @@ const DashboardScreen = ({ navigation, route }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDeleteAccount = async () => {
+    Alert.alert(
+      'Delete Account',
+      'Are you sure you want to permanently delete your account and all data? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              const email = userProfile?.email || auth?.currentUser?.email;
+              if (email) {
+                const result = await deleteUserByEmail(email);
+                if (result.success) {
+                  Alert.alert('Success', 'Account deleted successfully.');
+                  navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+                } else {
+                  Alert.alert('Error', result.error || 'Failed to delete account.');
+                }
+              } else {
+                Alert.alert('Error', 'Could not find user email.');
+              }
+            } catch (error) {
+              console.error('Error deleting account:', error);
+              Alert.alert('Error', 'Something went wrong while deleting account.');
+            } finally {
+              setLoading(false);
+            }
+          }
+        }
+      ]
+    );
   };
 
   // Camera and Scanner functions
@@ -1875,47 +1985,99 @@ const DashboardScreen = ({ navigation, route }) => {
             {/* Biometric Settings */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>Biometric Access</Text>
-              
-              <View style={styles.biometricSettingsContainer}>
-                <View style={styles.biometricInfo}>
-                  <Ionicons 
-                    name={biometricEnrolled ? "finger-print" : "finger-print-outline"} 
-                    size={24} 
-                    color={biometricEnrolled ? "#667eea" : "#999"} 
-                  />
-                  <View style={styles.biometricTextContainer}>
-                    <Text style={styles.biometricTitle}>
-                      {biometricEnrolled ? "Biometric Authentication" : "Biometric Not Available"}
-                    </Text>
-                    <Text style={styles.biometricDescription}>
-                      {!biometricSupported 
-                        ? "Your device does not support biometric login"
-                        : biometricEnrolled 
-                          ? "Use your fingerprint or face to login quickly" 
-                          : "Set up biometric authentication in your device settings"
-                      }
+
+              {!biometricSupported ? (
+                <View style={styles.biometricUnavailableRow}>
+                  <Ionicons name="finger-print-outline" size={22} color="#bbb" />
+                  <Text style={styles.biometricUnavailableText}>
+                    Biometric login is not supported on this device
+                  </Text>
+                </View>
+              ) : !biometricEnrolled ? (
+                <View style={styles.biometricUnavailableRow}>
+                  <Ionicons name="warning-outline" size={22} color="#F59E0B" />
+                  <Text style={[styles.biometricUnavailableText, { color: '#F59E0B' }]}>
+                    No Face ID / fingerprint enrolled. Please set it up in your device Settings.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.biometricContainer}>
+                  {/* Biometric Type Info */}
+                  <View style={styles.biometricTypeInfo}>
+                    <View style={styles.biometricTypeBadge}>
+                      <Ionicons 
+                        name={biometricType === 'faceid' ? "face-id" : "finger-print"} 
+                        size={20} 
+                        color="#667eea" 
+                      />
+                      <Text style={styles.biometricTypeBadgeText}>
+                        {biometricType === 'faceid' ? 'Face ID' : 'Fingerprint'}
+                      </Text>
+                    </View>
+                    <Text style={styles.biometricTypeDescription}>
+                      {biometricType === 'faceid' 
+                        ? 'Use your face to securely sign in to Smart Wallet' 
+                        : 'Use your fingerprint to securely sign in to Smart Wallet'}
                     </Text>
                   </View>
+
+                  {/* Biometric Toggle */}
+                  <View style={styles.biometricRow}>
+                    <View style={styles.biometricRowLeft}>
+                      <Ionicons
+                        name={biometricEnabled ? "checkmark-circle" : "ellipse-outline"}
+                        size={26}
+                        color={biometricEnabled ? '#4ADE80' : '#999'}
+                      />
+                      <View style={{ marginLeft: 12 }}>
+                        <Text style={styles.biometricRowTitle}>
+                          {biometricEnabled 
+                            ? (biometricType === 'faceid' ? 'Face ID Login Enabled' : 'Biometric Login Enabled')
+                            : (biometricType === 'faceid' ? 'Face ID Login Disabled' : 'Biometric Login Disabled')}
+                        </Text>
+                        <Text style={styles.biometricRowSubtitle}>
+                          {biometricEnabled
+                            ? (biometricType === 'faceid' ? 'Tap to disable Face ID login' : 'Tap to disable fingerprint login')
+                            : (biometricType === 'faceid' ? 'Tap to enable Face ID login' : 'Tap to enable fingerprint login')}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      style={[
+                        styles.biometricSwitchTrack,
+                        biometricEnabled && styles.biometricSwitchTrackOn
+                      ]}
+                      onPress={toggleBiometricLogin}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[
+                        styles.biometricSwitchThumb,
+                        biometricEnabled && styles.biometricSwitchThumbOn
+                      ]} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Test Biometric Button */}
+                  {biometricEnabled && (
+                    <TouchableOpacity 
+                      style={styles.testBiometricButton}
+                      onPress={testBiometricAuthentication}
+                    >
+                      <Ionicons name="flash" size={18} color="#667eea" />
+                      <Text style={styles.testBiometricButtonText}>Test {biometricType === 'faceid' ? 'Face ID' : 'Fingerprint'}</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {/* Biometric Status Info */}
+                  {userProfile?.biometricEnabledAt && (
+                    <View style={styles.biometricStatusInfo}>
+                      <Ionicons name="information-circle" size={16} color="#666" />
+                      <Text style={styles.biometricStatusText}>
+                        Enabled on {new Date(userProfile.biometricEnabledAt).toLocaleDateString()}
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                
-                {biometricSupported && biometricEnrolled && (
-                  <TouchableOpacity 
-                    style={[styles.biometricToggle, biometricEnabled && styles.biometricToggleEnabled]}
-                    onPress={toggleBiometricLogin}
-                  >
-                    <Ionicons 
-                      name={biometricEnabled ? "checkmark" : "close"} 
-                      size={16} 
-                      color="#fff" 
-                    />
-                  </TouchableOpacity>
-                )}
-              </View>
-              
-              {biometricSupported && biometricEnrolled && (
-                <Text style={styles.biometricStatus}>
-                  {biometricEnabled ? "Biometric login is enabled" : "Biometric login is disabled"}
-                </Text>
               )}
             </View>
 
@@ -3198,53 +3360,134 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   // Biometric Settings Styles
-  biometricSettingsContainer: {
+  biometricUnavailableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 10,
+  },
+  biometricUnavailableText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#999',
+    lineHeight: 20,
+  },
+  biometricRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#F8FAFC',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
-  biometricInfo: {
+  biometricRowLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
   },
-  biometricTextContainer: {
-    marginLeft: 12,
-    flex: 1,
-  },
-  biometricTitle: {
-    fontSize: 16,
+  biometricRowTitle: {
+    fontSize: 15,
     fontWeight: '600',
     color: '#1F2937',
     marginBottom: 2,
   },
-  biometricDescription: {
-    fontSize: 14,
+  biometricRowSubtitle: {
+    fontSize: 13,
     color: '#64748B',
-    lineHeight: 20,
   },
-  biometricToggle: {
-    width: 48,
+  biometricSwitchTrack: {
+    width: 50,
     height: 28,
     borderRadius: 14,
     backgroundColor: '#CBD5E1',
     justifyContent: 'center',
-    alignItems: 'center',
+    paddingHorizontal: 3,
     marginLeft: 12,
   },
-  biometricToggleEnabled: {
+  biometricSwitchTrackOn: {
     backgroundColor: '#667eea',
   },
-  biometricStatus: {
+  biometricSwitchThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
+    alignSelf: 'flex-start',
+  },
+  biometricSwitchThumbOn: {
+    alignSelf: 'flex-end',
+  },
+  biometricContainer: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  biometricTypeInfo: {
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  biometricTypeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 8,
+  },
+  biometricTypeBadgeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#667eea',
+    marginLeft: 6,
+  },
+  biometricTypeDescription: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  testBiometricButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#EEF2FF',
+    borderRadius: 10,
+    paddingVertical: 12,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#667eea',
+  },
+  testBiometricButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#667eea',
+    marginLeft: 8,
+  },
+  biometricStatusInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  biometricStatusText: {
     fontSize: 12,
     color: '#64748B',
-    marginTop: 8,
-    fontStyle: 'italic',
+    marginLeft: 6,
   },
   
   // Language Selector Styles
