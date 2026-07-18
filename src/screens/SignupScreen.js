@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { addDoc, collection, query, where } from 'firebase/firestore';
+import { addDoc, collection, doc, query, where } from 'firebase/firestore';
 import { useState } from 'react';
 import {
     Alert,
@@ -104,7 +104,8 @@ const SignupScreen = ({ navigation }) => {
           otp: generatedOtp,
           createdAt: new Date(),
           expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes expiry
-          attempts: 0
+          attempts: 0,
+          deleted: false
         };
         
         await addDoc(collection(db, 'otps'), otpData);
@@ -144,7 +145,8 @@ const SignupScreen = ({ navigation }) => {
         const otpQuery = query(
           collection(db, 'otps'),
           where('phoneNumber', '==', fullPhoneNumber),
-          where('otp', '==', otp)
+          where('otp', '==', otp),
+          where('deleted', '==', false)
         );
         const otpSnapshot = await getDocs(otpQuery);
         
@@ -162,7 +164,8 @@ const SignupScreen = ({ navigation }) => {
         
         if (now > expiresAt) {
           Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
-          await doc(db, 'otps', otpDoc.id).delete();
+          const otpRef = doc(db, 'otps', otpDoc.id);
+          await setDoc(otpRef, { deleted: true }, { merge: true });
           setLoading(false);
           return;
         }
@@ -170,13 +173,15 @@ const SignupScreen = ({ navigation }) => {
         // Check attempts
         if (otpData.attempts >= 3) {
           Alert.alert('Too Many Attempts', 'Too many incorrect attempts. Please request a new OTP.');
-          await doc(db, 'otps', otpDoc.id).delete();
+          const otpRef = doc(db, 'otps', otpDoc.id);
+          await setDoc(otpRef, { deleted: true }, { merge: true });
           setLoading(false);
           return;
         }
         
-        // Delete used OTP
-        await doc(db, 'otps', otpDoc.id).delete();
+        // Mark used OTP as deleted
+        const otpRef = doc(db, 'otps', otpDoc.id);
+        await setDoc(otpRef, { deleted: true }, { merge: true });
         
         // Create user with phone number
         const tempEmail = `${fullPhoneNumber}@smartwallet.app`;
@@ -196,8 +201,28 @@ const SignupScreen = ({ navigation }) => {
           isPhoneSignup: true
         });
 
-        Alert.alert('Success', 'Account created successfully!');
-        navigation.replace('Dashboard');
+        Alert.alert(
+          'Success', 
+          'Account created successfully!',
+          [
+            {
+              text: 'Continue',
+              onPress: () => {
+                navigation.replace('Dashboard', { 
+                  phoneNumber: fullPhoneNumber,
+                  userData: {
+                    uid: user.uid,
+                    firstName: firstName.trim(),
+                    middleName: middleName.trim(),
+                    lastName: lastName.trim(),
+                    email: tempEmail,
+                    phoneNumber: fullPhoneNumber
+                  }
+                });
+              }
+            }
+          ]
+        );
       } catch (error) {
         console.error('SignupScreen: Error in phone signup:', error);
         Alert.alert('Error', 'Failed to create account. Please try again.');
@@ -287,11 +312,20 @@ const SignupScreen = ({ navigation }) => {
                     maxLength={6}
                   />
                 </View>
-                <TouchableOpacity style={styles.resendOtpButton} onPress={() => {
-                  Alert.alert('Resend OTP', 'A new OTP has been sent to your phone number.');
-                }}>
-                  <Text style={styles.resendOtpText}>Resend OTP</Text>
-                </TouchableOpacity>
+                <View style={styles.resendOtpContainer}>
+                  <Text style={styles.resendOtpText}>Didn't receive code? </Text>
+                  <TouchableOpacity onPress={() => {
+                    // Generate and show new OTP
+                    const fullPhoneNumber = countryCode + phoneNumber;
+                    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+                    Alert.alert(
+                      'New OTP Generated (Testing Mode)',
+                      `Your new OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`
+                    );
+                  }} disabled={loading}>
+                    <Text style={styles.resendOtpLink}>Resend OTP</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
 
@@ -484,11 +518,18 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
   },
   // OTP Styles
-  resendOtpButton: {
+  resendOtpContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 15,
+    marginBottom: 10,
   },
   resendOtpText: {
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: 14,
+  },
+  resendOtpLink: {
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',

@@ -3,19 +3,23 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Allow unauthenticated access for OTP collection (for phone authentication)
     match /otps/{otpId} {
-      allow create: if true;
-      allow read, update, delete: if request.auth != null;
+      allow create, read, update, delete: if true;
     }
     
     // Allow unauthenticated read access to users collection for phone number checking
     match /users/{userId} {
       allow read: if true;
-      allow create, update, delete: if request.auth != null;
+      allow create, update, delete: if true;
+    }
+    
+    // Allow all users to access expenses (since we're using phone-based auth)
+    match /expenses/{expenseId} {
+      allow read, write: if true;
     }
     
     // Default rule for other collections
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
   }
 }

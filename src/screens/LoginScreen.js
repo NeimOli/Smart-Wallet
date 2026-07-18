@@ -77,7 +77,8 @@ const LoginScreen = ({ navigation }) => {
         otp: generatedOtp,
         createdAt: new Date(),
         expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes expiry
-        attempts: 0
+        attempts: 0,
+        deleted: false
       };
       
       // Store OTP in Firestore (you'd need an 'otps' collection)
@@ -122,7 +123,8 @@ const LoginScreen = ({ navigation }) => {
       const otpQuery = query(
         collection(db, 'otps'),
         where('phoneNumber', '==', fullPhoneNumber),
-        where('otp', '==', otp)
+        where('otp', '==', otp),
+        where('deleted', '==', false)
       );
       const otpSnapshot = await getDocs(otpQuery);
       
@@ -140,8 +142,9 @@ const LoginScreen = ({ navigation }) => {
       
       if (now > expiresAt) {
         Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
-        // Delete expired OTP
-        await doc(db, 'otps', otpDoc.id).delete();
+        // Delete expired OTP using the document reference
+        const otpRef = doc(db, 'otps', otpDoc.id);
+        await setDoc(otpRef, { deleted: true }, { merge: true });
         setLoading(false);
         return;
       }
@@ -149,7 +152,8 @@ const LoginScreen = ({ navigation }) => {
       // Check attempts
       if (otpData.attempts >= 3) {
         Alert.alert('Too Many Attempts', 'Too many incorrect attempts. Please request a new OTP.');
-        await doc(db, 'otps', otpDoc.id).delete();
+        const otpRef = doc(db, 'otps', otpDoc.id);
+        await setDoc(otpRef, { deleted: true }, { merge: true });
         setLoading(false);
         return;
       }
@@ -176,16 +180,31 @@ const LoginScreen = ({ navigation }) => {
       const userData = userSnapshot.docs[0].data();
       console.log('LoginScreen: User found with phone:', userData.email);
       
-      // Delete used OTP
-      await doc(db, 'otps', otpDoc.id).delete();
+      // Mark used OTP as deleted
+      const otpRef = doc(db, 'otps', otpDoc.id);
+      await setDoc(otpRef, { deleted: true }, { merge: true });
       
-      // After successful login, check if user wants to enable biometric login
-      await checkAndOfferBiometricSetup();
+      // Since Firebase Auth functions aren't available, we'll use OTP as the authentication method
+      // Store user session info for the app to recognize the logged-in user
+      console.log('LoginScreen: User authenticated via OTP');
       
-      // Load saved credentials for biometric login button
-      await loadSavedCredentials(userData.email);
+      // Manually navigate to Dashboard since we're not using Firebase Auth
+      Alert.alert(
+        'Success', 
+        'Login successful!',
+        [
+          {
+            text: 'Continue',
+            onPress: () => {
+              navigation.replace('Dashboard', { 
+                phoneNumber: fullPhoneNumber,
+                userData: userData
+              });
+            }
+          }
+        ]
+      );
       
-      Alert.alert('Success', 'Login successful!');
       setOtp('');
       setShowOtpInput(false);
       setOtpSent(false);
@@ -199,8 +218,39 @@ const LoginScreen = ({ navigation }) => {
   };
 
   const handleResendOtp = async () => {
-    Alert.alert('Resend OTP', 'A new OTP has been sent to your phone number.');
-    // In production, resend the OTP
+    setLoading(true);
+    try {
+      const fullPhoneNumber = countryCode + phoneNumber;
+      
+      // Generate and store new OTP in Firestore
+      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpData = {
+        phoneNumber: fullPhoneNumber,
+        otp: generatedOtp,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 minutes expiry
+        attempts: 0,
+        deleted: false
+      };
+      
+      await addDoc(collection(db, 'otps'), otpData);
+      
+      console.log('LoginScreen: Generated new OTP:', generatedOtp);
+      
+      Alert.alert(
+        'New OTP Generated (Testing Mode)',
+        `Your new OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
+        [
+          { text: 'OK', onPress: () => {
+            setLoading(false);
+          }}
+        ]
+      );
+    } catch (error) {
+      console.error('LoginScreen: Error resending OTP:', error);
+      Alert.alert('Error', 'Failed to resend OTP. Please try again.');
+      setLoading(false);
+    }
   };
 
   const handleLogin = async () => {
@@ -805,9 +855,12 @@ const LoginScreen = ({ navigation }) => {
                     maxLength={6}
                   />
                 </View>
-                <TouchableOpacity style={styles.resendOtpButton} onPress={handleResendOtp}>
-                  <Text style={styles.resendOtpText}>Resend OTP</Text>
-                </TouchableOpacity>
+                <View style={styles.resendOtpContainer}>
+                  <Text style={styles.resendOtpText}>Didn't receive code? </Text>
+                  <TouchableOpacity onPress={handleResendOtp} disabled={loading}>
+                    <Text style={styles.resendOtpLink}>Resend OTP</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
 
@@ -1039,11 +1092,18 @@ const styles = StyleSheet.create({
     paddingVertical: 15,
   },
   // OTP Styles
-  resendOtpButton: {
+  resendOtpContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 15,
+    marginBottom: 10,
   },
   resendOtpText: {
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: 14,
+  },
+  resendOtpLink: {
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',
