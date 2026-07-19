@@ -264,7 +264,8 @@ const LoginScreen = ({ navigation }) => {
   // Check biometric support on component mount
   useEffect(() => {
     checkBiometricSupport();
-    // Don't load saved credentials on mount - only after successful login
+    // Load saved credentials on mount to check if user has biometric enabled
+    loadSavedCredentialsForPhone();
   }, []);
 
   const checkBiometricSupport = async () => {
@@ -300,6 +301,40 @@ const LoginScreen = ({ navigation }) => {
       setBiometricSupported(false);
       setBiometricEnrolled(false);
       setBiometricType(null);
+    }
+  };
+
+  const loadSavedCredentialsForPhone = async () => {
+    try {
+      // Check if any user has enabled biometric login
+      // For phone-based auth, we need to check by phone number
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('biometricLoginEnabled', '==', true)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (!userSnapshot.empty) {
+        // Found user with biometric enabled
+        const userData = userSnapshot.docs[0].data();
+        setSavedCredentials({
+          phoneNumber: userData.phoneNumber,
+          email: userData.email,
+        });
+        
+        // Load biometric type from profile if available
+        if (userData.biometricType) {
+          setBiometricType(userData.biometricType);
+        }
+        
+        console.log('LoginScreen: Found user with biometric enabled:', userData.phoneNumber);
+      } else {
+        console.log('LoginScreen: No user has biometric login enabled');
+        setSavedCredentials(null);
+      }
+    } catch (error) {
+      console.error('LoginScreen: Error loading saved credentials for phone:', error);
+      setSavedCredentials(null);
     }
   };
 
@@ -384,10 +419,10 @@ const LoginScreen = ({ navigation }) => {
         console.log('LoginScreen: Biometric authentication successful');
         
         try {
-          // Get user data from Firestore
+          // Get user data from Firestore using phone number
           const usersQuery = query(
             collection(db, 'users'),
-            where('email', '==', savedCredentials.email)
+            where('phoneNumber', '==', savedCredentials.phoneNumber)
           );
           const userSnapshot = await getDocs(usersQuery);
           
@@ -409,12 +444,9 @@ const LoginScreen = ({ navigation }) => {
                     
                     // Navigate directly to Dashboard screen with user data
                     navigation.replace('Dashboard', { 
-                      biometricUser: {
-                        email: savedCredentials.email,
-                        uid: userData.uid, // Use the actual UID from Firestore
-                        displayName: userData.displayName || 'User',
-                        isBiometricLogin: true
-                      }
+                      phoneNumber: savedCredentials.phoneNumber,
+                      userData: userData,
+                      isBiometricLogin: true
                     });
                   }
                 }
@@ -466,45 +498,9 @@ const LoginScreen = ({ navigation }) => {
   };
 
   const enableBiometricLogin = async () => {
-    if (!email || !password) {
-      Alert.alert('Error', 'Please login with email and password first');
-      return;
-    }
-
-    try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Enable biometric login for Smart Wallet',
-        fallbackLabel: 'Cancel',
-        cancelLabel: 'Cancel',
-      });
-
-      if (result.success) {
-        // Save biometric preference to Firestore
-        const user = auth.currentUser;
-        if (user) {
-          const usersQuery = query(
-            collection(db, 'users'),
-            where('email', '==', user.email)
-          );
-          const userSnapshot = await getDocs(usersQuery);
-          
-          if (!userSnapshot.empty) {
-            const userDoc = userSnapshot.docs[0];
-            await setDoc(doc(db, 'users', userDoc.id), {
-              ...userDoc.data(),
-              biometricLoginEnabled: true,
-              biometricEnabledAt: new Date()
-            }, { merge: true });
-            
-            setSavedCredentials({ email: user.email });
-            Alert.alert('Success', 'Biometric login has been enabled for your account');
-          }
-        }
-      }
-    } catch (error) {
-      console.error('LoginScreen: Error enabling biometric login:', error);
-      Alert.alert('Error', 'Failed to enable biometric login');
-    }
+    // This function is no longer used since we removed email/password login
+    // Biometric login is now enabled via enableBiometricLoginAfterLogin after OTP verification
+    console.log('LoginScreen: enableBiometricLogin called but not used in phone/OTP flow');
   };
 
   const checkAndOfferBiometricSetup = async () => {
@@ -524,26 +520,9 @@ const LoginScreen = ({ navigation }) => {
         }
       }
 
-      // Check if user has already enabled biometric login in Firestore
-      const user = auth.currentUser;
-      let biometricEnabled = false;
-      if (user) {
-        const usersQuery = query(
-          collection(db, 'users'),
-          where('email', '==', user.email)
-        );
-        const userSnapshot = await getDocs(usersQuery);
-        if (!userSnapshot.empty) {
-          biometricEnabled = userSnapshot.docs[0].data().biometricLoginEnabled || false;
-        }
-      }
-
-      // If biometric is already enabled, just set credentials and return — don't show any dialog
-      if (biometricEnabled) {
-        if (user) setSavedCredentials({ email: user.email });
-        console.log('LoginScreen: Biometric already enabled, skipping setup dialog');
-        return;
-      }
+      // For phone-based auth, check if user has already enabled biometric login
+      // We'll check this after successful login in enableBiometricLoginAfterLogin
+      console.log('LoginScreen: Biometric check - compatible:', compatible, 'enrolled:', enrolled);
 
       // Only request location/notification permissions if needed
       const { status: locationStatus } = await Location.requestForegroundPermissionsAsync();
@@ -551,23 +530,26 @@ const LoginScreen = ({ navigation }) => {
       console.log('LoginScreen: Location permission status:', locationStatus);
       console.log('LoginScreen: Notification permission status:', notificationStatus);
 
-      // Only show dialog if biometric is available but not yet enabled
-      if (compatible && enrolled && !biometricEnabled) {
+      // Only show dialog if biometric is available
+      if (compatible && enrolled) {
         const biometricName = type === 'faceid' ? 'Face ID' : 'fingerprint';
         Alert.alert(
           `Enable ${biometricName} Login?`,
-          `Would you like to enable ${biometricName} for faster, secure login?`,
+          `Would you like to enable ${biometricName} login for faster access to your account?`,
           [
-            { text: 'Not Now', style: 'cancel' },
+            {
+              text: 'Not Now',
+              onPress: () => console.log('LoginScreen: User declined biometric setup')
+            },
             {
               text: 'Enable',
-              onPress: () => enableBiometricLoginAfterLogin()
+              onPress: () => enableBiometricLoginAfterLogin(fullPhoneNumber, type)
             }
           ]
         );
       }
     } catch (error) {
-      console.error('LoginScreen: Error checking biometric setup:', error);
+      console.error('LoginScreen: Error in biometric setup check:', error);
     }
   };
 
@@ -650,8 +632,8 @@ const LoginScreen = ({ navigation }) => {
     // Enable biometric if available
     if (biometricSupported && biometricEnrolled && !biometricEnabled) {
       try {
-        await enableBiometricLoginAfterLogin();
-        results.push('✅ Biometric login enabled');
+        // Skip biometric setup in this function since we don't have phone number
+        results.push('⚠️ Biometric login - Enable from login screen');
       } catch (error) {
         results.push('❌ Biometric login failed');
       }
@@ -693,7 +675,8 @@ const LoginScreen = ({ navigation }) => {
 
   const enableBiometricOnly = async (biometricSupported, biometricEnrolled, biometricEnabled) => {
     if (biometricSupported && biometricEnrolled && !biometricEnabled) {
-      await enableBiometricLoginAfterLogin();
+      // Skip biometric setup in this function since we don't have phone number
+      Alert.alert('Info', 'Please enable biometric login from the login screen after successful authentication');
     } else if (biometricEnabled) {
       // Already enabled, set savedCredentials to show button
       const user = auth.currentUser;
@@ -748,9 +731,9 @@ const LoginScreen = ({ navigation }) => {
     Alert.alert('Setup Complete', results.join('\n'));
   };
 
-  const enableBiometricLoginAfterLogin = async () => {
+  const enableBiometricLoginAfterLogin = async (phoneNumber, type) => {
     try {
-      const promptMessage = biometricType === 'faceid' 
+      const promptMessage = type === 'faceid' 
         ? 'Look at your device to enable Face ID login' 
         : 'Use your fingerprint to enable biometric login';
       
@@ -761,32 +744,33 @@ const LoginScreen = ({ navigation }) => {
       });
 
       if (result.success) {
-        // Save biometric preference to Firestore
-        const user = auth.currentUser;
-        if (user) {
-          const usersQuery = query(
-            collection(db, 'users'),
-            where('email', '==', user.email)
-          );
-          const userSnapshot = await getDocs(usersQuery);
+        // Save biometric preference to Firestore using phone number
+        const usersQuery = query(
+          collection(db, 'users'),
+          where('phoneNumber', '==', phoneNumber)
+        );
+        const userSnapshot = await getDocs(usersQuery);
+        
+        if (!userSnapshot.empty) {
+          const userDoc = userSnapshot.docs[0];
+          const userData = userDoc.data();
+          await setDoc(doc(db, 'users', userDoc.id), {
+            ...userDoc.data(),
+            biometricLoginEnabled: true,
+            biometricEnabledAt: new Date(),
+            biometricType: type
+          }, { merge: true });
           
-          if (!userSnapshot.empty) {
-            const userDoc = userSnapshot.docs[0];
-            await setDoc(doc(db, 'users', userDoc.id), {
-              ...userDoc.data(),
-              biometricLoginEnabled: true,
-              biometricEnabledAt: new Date(),
-              biometricType: biometricType
-            }, { merge: true });
-            
-            // Set savedCredentials to make biometric button appear immediately
-            setSavedCredentials({ email: user.email });
-            
-            const successMessage = biometricType === 'faceid' 
-              ? 'Face ID login has been enabled for your account'
-              : 'Biometric login has been enabled for your account';
-            Alert.alert('Success', successMessage);
-          }
+          // Set savedCredentials to make biometric button appear immediately
+          setSavedCredentials({ 
+            phoneNumber: phoneNumber,
+            email: userData.email 
+          });
+          
+          const successMessage = type === 'faceid' 
+            ? 'Face ID login has been enabled for your account'
+            : 'Biometric login has been enabled for your account';
+          Alert.alert('Success', successMessage);
         }
       } else {
         console.log('LoginScreen: Biometric verification failed');
@@ -878,18 +862,34 @@ const LoginScreen = ({ navigation }) => {
                 </Text>
               </TouchableOpacity>
               
-              {/* Biometric Icon inside Sign In button */}
+              {/* Custom face recognition frame icon */}
               {biometricSupported && biometricEnrolled && savedCredentials && (
                 <TouchableOpacity 
                   style={styles.biometricIconButton} 
                   onPress={handleBiometricLogin}
                   disabled={loading}
                 >
-                  <Ionicons 
-                    name={biometricType === 'faceid' ? "face-id" : "finger-print"} 
-                    size={20} 
-                    color="#667eea" 
-                  />
+                  <View style={styles.faceRecognitionFrame}>
+                    {/* Top-left corner */}
+                    <View style={[styles.cornerBracket, styles.topLeft]} />
+                    {/* Top-right corner */}
+                    <View style={[styles.cornerBracket, styles.topRight]} />
+                    {/* Bottom-left corner */}
+                    <View style={[styles.cornerBracket, styles.bottomLeft]} />
+                    {/* Bottom-right corner */}
+                    <View style={[styles.cornerBracket, styles.bottomRight]} />
+                    
+                    {/* Face */}
+                    <View style={styles.faceContainer}>
+                      {/* Eyes */}
+                      <View style={[styles.eye, styles.leftEye]} />
+                      <View style={[styles.eye, styles.rightEye]} />
+                      {/* Nose */}
+                      <View style={styles.nose} />
+                      {/* Smile */}
+                      <View style={styles.smile} />
+                    </View>
+                  </View>
                 </TouchableOpacity>
               )}
             </View>
@@ -1108,6 +1108,88 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     textDecorationLine: 'underline',
+  },
+  faceRecognitionFrame: {
+    width: 32,
+    height: 32,
+    backgroundColor: '#fff',
+    borderRadius: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#667eea',
+    position: 'relative',
+  },
+  cornerBracket: {
+    position: 'absolute',
+    backgroundColor: '#667eea',
+  },
+  topLeft: {
+    top: 2,
+    left: 2,
+    width: 8,
+    height: 8,
+    borderTopLeftRadius: 2,
+  },
+  topRight: {
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderTopRightRadius: 2,
+  },
+  bottomLeft: {
+    bottom: 2,
+    left: 2,
+    width: 8,
+    height: 8,
+    borderBottomLeftRadius: 2,
+  },
+  bottomRight: {
+    bottom: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderBottomRightRadius: 2,
+  },
+  faceContainer: {
+    position: 'absolute',
+    width: 16,
+    height: 16,
+  },
+  eye: {
+    position: 'absolute',
+    width: 3,
+    height: 3,
+    backgroundColor: '#667eea',
+    borderRadius: 1.5,
+  },
+  leftEye: {
+    top: 4,
+    left: 3,
+  },
+  rightEye: {
+    top: 4,
+    right: 3,
+  },
+  nose: {
+    position: 'absolute',
+    width: 2,
+    height: 2,
+    backgroundColor: '#667eea',
+    borderRadius: 1,
+    top: 7,
+    left: 7,
+  },
+  smile: {
+    position: 'absolute',
+    width: 8,
+    height: 4,
+    borderBottomWidth: 2,
+    borderBottomColor: '#667eea',
+    borderRadius: 4,
+    bottom: 2,
+    left: 4,
   },
 });
 

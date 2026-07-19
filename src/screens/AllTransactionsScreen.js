@@ -17,7 +17,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState('all'); // all, income, expense
+  const [filter, setFilter] = useState('all'); // all, income, expense, micro
 
   // Get user ID from route params or auth
   const getUserId = () => {
@@ -49,6 +49,16 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
     { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
     { id: 'Other', name: '📦 Other', color: '#B8B8B8' }
+  ];
+
+  const microCategories = [
+    { id: 'Coffee', name: '☕ Coffee', color: '#8B4513' },
+    { id: 'Snacks', name: '🍪 Snacks', color: '#FFA500' },
+    { id: 'Parking', name: '🅿️ Parking', color: '#4682B4' },
+    { id: 'Tips', name: '💰 Tips', color: '#32CD32' },
+    { id: 'Misc', name: '🔧 Misc', color: '#708090' },
+    { id: 'Phone', name: '📱 Phone', color: '#9370DB' },
+    { id: 'Water', name: '💧 Water', color: '#00CED1' }
   ];
 
   useEffect(() => {
@@ -132,6 +142,14 @@ const AllTransactionsScreen = ({ navigation, route }) => {
 
   const getFilteredTransactions = () => {
     if (filter === 'all') return transactions;
+    if (filter === 'micro') {
+      // Filter for micro expenses (small amounts, typically under 500)
+      return transactions.filter(t => 
+        t.type === 'expense' && 
+        parseFloat(t.amount) < 500 &&
+        microCategories.some(cat => cat.id === t.category)
+      );
+    }
     return transactions.filter(t => t.type === filter);
   };
 
@@ -141,14 +159,30 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
   };
 
+  const getMicroExpensesTotal = () => {
+    return transactions
+      .filter(t => 
+        t.type === 'expense' && 
+        parseFloat(t.amount) < 500 &&
+        microCategories.some(cat => cat.id === t.category)
+      )
+      .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  };
+
   const getCategoryIcon = (category) => {
     const categoryData = categories.find(c => c.id === category);
-    return categoryData ? categoryData.name.split(' ')[0] : '📦';
+    if (categoryData) return categoryData.name.split(' ')[0];
+    
+    const microCategoryData = microCategories.find(c => c.id === category);
+    return microCategoryData ? microCategoryData.name.split(' ')[0] : '📦';
   };
 
   const getCategoryColor = (category) => {
     const categoryData = categories.find(c => c.id === category);
-    return categoryData ? categoryData.color : '#B8B8B8';
+    if (categoryData) return categoryData.color;
+    
+    const microCategoryData = microCategories.find(c => c.id === category);
+    return microCategoryData ? microCategoryData.color : '#B8B8B8';
   };
 
   const formatDate = (dateString) => {
@@ -199,27 +233,60 @@ const AllTransactionsScreen = ({ navigation, route }) => {
             Expenses
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.filterTab, filter === 'micro' && styles.filterTabActive]}
+          onPress={() => setFilter('micro')}
+        >
+          <Text style={[styles.filterTabText, filter === 'micro' && styles.filterTabTextActive]}>
+            Micro
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Summary Cards */}
       <View style={styles.summaryContainer}>
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Total Income</Text>
-          <Text style={styles.summaryValuePositive}>+रू{getTotalByType('income').toFixed(2)}</Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Total Expenses</Text>
-          <Text style={styles.summaryValueNegative}>-रू{getTotalByType('expense').toFixed(2)}</Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Net Balance</Text>
+          <Text style={styles.summaryLabel}>
+            {filter === 'micro' ? 'Micro Expenses' : 'Total Income'}
+          </Text>
           <Text style={[
             styles.summaryValue,
-            getTotalByType('income') - getTotalByType('expense') >= 0 
-              ? styles.summaryValuePositive 
-              : styles.summaryValueNegative
+            filter === 'micro' ? styles.summaryValueNegative : styles.summaryValuePositive
           ]}>
-            रू{(getTotalByType('income') - getTotalByType('expense')).toFixed(2)}
+            {filter === 'micro' ? '-रू' : '+रू'}
+            {(filter === 'micro' ? getMicroExpensesTotal() : getTotalByType('income')).toFixed(2)}
+          </Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>
+            {filter === 'micro' ? 'Micro Count' : 'Total Expenses'}
+          </Text>
+          <Text style={[
+            styles.summaryValue,
+            filter === 'micro' ? styles.summaryValue : styles.summaryValueNegative
+          ]}>
+            {filter === 'micro' 
+              ? getFilteredTransactions().length 
+              : '-रू' + getTotalByType('expense').toFixed(2)
+            }
+          </Text>
+        </View>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>
+            {filter === 'micro' ? 'Avg Micro' : 'Net Balance'}
+          </Text>
+          <Text style={[
+            styles.summaryValue,
+            filter === 'micro' ? styles.summaryValue : (getTotalByType('income') - getTotalByType('expense') >= 0 
+              ? styles.summaryValuePositive 
+              : styles.summaryValueNegative)
+          ]}>
+            {filter === 'micro' 
+              ? 'रू' + (getFilteredTransactions().length > 0 
+                  ? (getMicroExpensesTotal() / getFilteredTransactions().length).toFixed(2) 
+                  : '0.00')
+              : 'रू' + (getTotalByType('income') - getTotalByType('expense')).toFixed(2)
+            }
           </Text>
         </View>
       </View>

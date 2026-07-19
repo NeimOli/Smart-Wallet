@@ -1,17 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  Share,
-  Linking
-} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { auth, db } from '../firebase/config';
+import { useEffect, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    ScrollView,
+    Share,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
 const TransactionDetailsScreen = ({ navigation, route }) => {
   const [transaction, setTransaction] = useState(null);
@@ -238,14 +236,6 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
 
         {/* Actions */}
         <View style={styles.actionsContainer}>
-          <TouchableOpacity 
-            style={styles.actionButton} 
-            onPress={() => navigation.navigate('AllTransactions')}
-          >
-            <Ionicons name="list-outline" size={20} color="#667eea" />
-            <Text style={styles.actionButtonText}>View All Transactions</Text>
-          </TouchableOpacity>
-          
           <TouchableOpacity 
             style={[styles.actionButton, styles.deleteButton]} 
             onPress={() => {

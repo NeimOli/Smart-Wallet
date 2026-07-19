@@ -397,7 +397,15 @@ const DashboardScreen = ({ navigation, route }) => {
     { id: 'Entertainment', name: '🎬 Entertainment', color: '#96CEB4' },
     { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
     { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
-    { id: 'Other', name: '📦 Other', color: '#B8B8B8' }
+    { id: 'Other', name: '📦 Other', color: '#B8B8B8' },
+    // Micro expense categories
+    { id: 'Coffee', name: '☕ Coffee', color: '#8B4513' },
+    { id: 'Snacks', name: '🍪 Snacks', color: '#FFA500' },
+    { id: 'Parking', name: '🅿️ Parking', color: '#4682B4' },
+    { id: 'Tips', name: '💰 Tips', color: '#32CD32' },
+    { id: 'Misc', name: '🔧 Misc', color: '#708090' },
+    { id: 'Phone', name: '📱 Phone', color: '#9370DB' },
+    { id: 'Water', name: '💧 Water', color: '#00CED1' }
   ];
 
   const purposeCategories = [
@@ -435,8 +443,21 @@ const DashboardScreen = ({ navigation, route }) => {
       checkDeviceSync();
     } 
     // Check if this is a biometric login
+    else if (route.params?.isBiometricLogin && route.params?.phoneNumber && route.params?.userData) {
+      console.log('DashboardScreen: Biometric login detected', route.params.phoneNumber);
+      setIsBiometricLogin(true);
+      setUser(route.params.userData);
+      
+      // Load user profile using phone number
+      loadUserProfileByPhone(route.params.phoneNumber);
+      loadExpensesByPhone(route.params.phoneNumber);
+      
+      // Check device synchronization
+      checkDeviceSync();
+    }
+    // Check if this is a biometric login (old format)
     else if (route.params?.biometricUser) {
-      console.log('DashboardScreen: Biometric login detected', route.params.biometricUser);
+      console.log('DashboardScreen: Biometric login detected (old format)', route.params.biometricUser);
       setIsBiometricLogin(true);
       setUser(route.params.biometricUser);
       
@@ -1496,14 +1517,16 @@ const DashboardScreen = ({ navigation, route }) => {
   const generateUserQRData = () => {
     // Generate QR code data for receiving payments
     const userData = {
-      userId: auth?.currentUser?.uid,
+      userId: userProfile?.uid || auth?.currentUser?.uid,
       email: userProfile?.email,
       phoneNumber: userProfile?.phoneNumber,
       name: `${userProfile?.firstName} ${userProfile?.lastName}`,
       type: 'payment_request',
       timestamp: new Date().toISOString()
     };
-    return `smartwallet://receive?data=${encodeURIComponent(JSON.stringify(userData))}`;
+    const qrData = `smartwallet://receive?data=${encodeURIComponent(JSON.stringify(userData))}`;
+    setQrCodeData(qrData);
+    return qrData;
   };
 
   const balance = getBalance();
@@ -1931,7 +1954,10 @@ const DashboardScreen = ({ navigation, route }) => {
                   
                   <TouchableOpacity 
                     style={styles.scannerModeButton} 
-                    onPress={() => setScannerMode('receive')}
+                    onPress={() => {
+                      generateUserQRData();
+                      setScannerMode('receive');
+                    }}
                   >
                     <Ionicons name="qr-code" size={20} color="#fff" />
                     <Text style={styles.scannerModeButtonText}>Show My QR Code</Text>
@@ -1952,10 +1978,12 @@ const DashboardScreen = ({ navigation, route }) => {
               <View style={styles.receiveContent}>
                 <View style={styles.qrCodeContainer}>
                   <View style={styles.qrCodeDisplay}>
-                    <View style={styles.qrCodePlaceholder}>
-                      <Ionicons name="checkmark-circle" size={80} color="#667eea" />
-                      <Text style={styles.qrCodeGeneratedText}>QR Code Generated</Text>
-                    </View>
+                    <QRCode
+                      value={qrCodeData || `smartwallet:${userProfile?.phoneNumber || 'unknown'}`}
+                      size={200}
+                      color="#667eea"
+                      backgroundColor="#fff"
+                    />
                     <Text style={styles.qrCodeText}>Your QR Code</Text>
                     <Text style={styles.qrCodeSubtext}>
                       {userProfile?.firstName} {userProfile?.lastName}
@@ -2022,10 +2050,12 @@ const DashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.profileInfoValue}>{userProfile?.firstName || 'Not set'}</Text>
               </View>
               
-              <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Middle Name</Text>
-                <Text style={styles.profileInfoValue}>{userProfile?.middleName || 'Not set'}</Text>
-              </View>
+              {userProfile?.middleName && userProfile.middleName.trim() !== '' && (
+                <View style={styles.profileInfoItem}>
+                  <Text style={styles.profileInfoLabel}>Middle Name</Text>
+                  <Text style={styles.profileInfoValue}>{userProfile.middleName}</Text>
+                </View>
+              )}
               
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>Last Name</Text>
@@ -2694,31 +2724,37 @@ const DashboardScreen = ({ navigation, route }) => {
                     
                     {showPurposeDropdown && (
                       <View style={styles.purposeDropdownList}>
-                        {purposeCategories.map((category) => (
-                          <TouchableOpacity
-                            key={category.id}
-                            style={[
-                              styles.purposeDropdownItem,
-                              sendPurpose === category.id && styles.purposeDropdownItemSelected
-                            ]}
-                            onPress={() => {
-                              setSendPurpose(category.id);
-                              setShowPurposeDropdown(false);
-                            }}
-                          >
-                            <Text style={styles.purposeDropdownItemText}>
-                              {category.emoji} {category.name}
-                            </Text>
-                            {sendPurpose === category.id && (
-                              <Ionicons 
-                                name="checkmark" 
-                                size={18} 
-                                color="#667eea" 
-                                style={{ marginLeft: 8 }}
-                              />
-                            )}
-                          </TouchableOpacity>
-                        ))}
+                        <ScrollView 
+                          style={styles.purposeDropdownScroll}
+                          showsVerticalScrollIndicator={true}
+                          nestedScrollEnabled={true}
+                        >
+                          {purposeCategories.map((category) => (
+                            <TouchableOpacity
+                              key={category.id}
+                              style={[
+                                styles.purposeDropdownItem,
+                                sendPurpose === category.id && styles.purposeDropdownItemSelected
+                              ]}
+                              onPress={() => {
+                                setSendPurpose(category.id);
+                                setShowPurposeDropdown(false);
+                              }}
+                            >
+                              <Text style={styles.purposeDropdownItemText}>
+                                {category.emoji} {category.name}
+                              </Text>
+                              {sendPurpose === category.id && (
+                                <Ionicons 
+                                  name="checkmark" 
+                                  size={18} 
+                                  color="#667eea" 
+                                  style={{ marginLeft: 8 }}
+                                />
+                              )}
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
                       </View>
                     )}
                   </View>
@@ -3963,8 +3999,8 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 40,
+    flex: 1,
+    minWidth: 100,
   },
   sendButtonText: {
     color: '#fff',
@@ -4081,13 +4117,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginTop: 20,
   },
+  sendButtonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 20,
+    marginBottom: 40,
+    gap: 12,
+  },
   sendButtonSecondary: {
     backgroundColor: '#F3F4F6',
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
-    flex: 0,
-    minWidth: 80,
+    flex: 1,
+    minWidth: 100,
   },
   sendButtonTextSecondary: {
     color: '#64748B',
@@ -4218,6 +4262,9 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     maxHeight: 250,
     marginTop: 8,
+  },
+  purposeDropdownScroll: {
+    maxHeight: 250,
   },
   purposeDropdownItem: {
     padding: 16,
