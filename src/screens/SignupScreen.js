@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { addDoc, collection, doc, query, where } from 'firebase/firestore';
+import { addDoc, collection, doc, query, setDoc, where } from 'firebase/firestore';
 import { useState } from 'react';
 import {
     Alert,
@@ -15,7 +14,7 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
-import { auth, db } from '../firebase/config';
+import { db } from '../firebase/config';
 
 const { width } = Dimensions.get('window');
 
@@ -98,7 +97,7 @@ const SignupScreen = ({ navigation }) => {
         }
         
         // Generate and store OTP in Firestore
-        const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
         const otpData = {
           phoneNumber: fullPhoneNumber,
           otp: generatedOtp,
@@ -130,8 +129,8 @@ const SignupScreen = ({ navigation }) => {
       }
     } else {
       // Verify OTP and create account
-      if (!otp || otp.length < 6) {
-        Alert.alert('Error', 'Please enter a valid 6-digit OTP');
+      if (!otp || otp.length < 4) {
+        Alert.alert('Error', 'Please enter a valid 4-digit OTP');
         return;
       }
 
@@ -183,23 +182,22 @@ const SignupScreen = ({ navigation }) => {
         const otpRef = doc(db, 'otps', otpDoc.id);
         await setDoc(otpRef, { deleted: true }, { merge: true });
         
-        // Create user with phone number
-        const tempEmail = `${fullPhoneNumber}@smartwallet.app`;
-        const tempPassword = 'SmartWallet@2024';
+        // Create user with phone number (skip Firebase Auth since functions aren't available)
+        // Generate a unique ID for the user
+        const userId = `user_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
         
-        const userCredential = await createUserWithEmailAndPassword(auth, tempEmail, tempPassword);
-        const user = userCredential.user;
-        
-        await addDoc(collection(db, 'users'), {
-          uid: user.uid,
+        const newUserDoc = {
+          uid: userId,
           firstName: firstName.trim(),
           middleName: middleName.trim(),
           lastName: lastName.trim(),
-          email: tempEmail,
+          email: `${fullPhoneNumber}@smartwallet.app`,
           phoneNumber: fullPhoneNumber,
           createdAt: new Date(),
           isPhoneSignup: true
-        });
+        };
+        
+        await addDoc(collection(db, 'users'), newUserDoc);
 
         Alert.alert(
           'Success', 
@@ -210,14 +208,7 @@ const SignupScreen = ({ navigation }) => {
               onPress: () => {
                 navigation.replace('Dashboard', { 
                   phoneNumber: fullPhoneNumber,
-                  userData: {
-                    uid: user.uid,
-                    firstName: firstName.trim(),
-                    middleName: middleName.trim(),
-                    lastName: lastName.trim(),
-                    email: tempEmail,
-                    phoneNumber: fullPhoneNumber
-                  }
+                  userData: newUserDoc
                 });
               }
             }
@@ -304,12 +295,12 @@ const SignupScreen = ({ navigation }) => {
                   <Ionicons name="key" size={20} color="#fff" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Enter 6-digit OTP"
+                    placeholder="Enter 4-digit OTP"
                     placeholderTextColor="rgba(255,255,255,0.7)"
                     value={otp}
                     onChangeText={setOtp}
                     keyboardType="number-pad"
-                    maxLength={6}
+                    maxLength={4}
                   />
                 </View>
                 <View style={styles.resendOtpContainer}>
@@ -317,7 +308,7 @@ const SignupScreen = ({ navigation }) => {
                   <TouchableOpacity onPress={() => {
                     // Generate and show new OTP
                     const fullPhoneNumber = countryCode + phoneNumber;
-                    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+                    const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
                     Alert.alert(
                       'New OTP Generated (Testing Mode)',
                       `Your new OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`

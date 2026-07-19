@@ -71,7 +71,7 @@ const LoginScreen = ({ navigation }) => {
       }
       
       // Generate and store OTP in Firestore
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
       const otpData = {
         phoneNumber: fullPhoneNumber,
         otp: generatedOtp,
@@ -108,8 +108,8 @@ const LoginScreen = ({ navigation }) => {
   };
 
   const handleVerifyOtp = async () => {
-    if (!otp || otp.length < 6) {
-      Alert.alert('Error', 'Please enter a valid 6-digit OTP');
+    if (!otp || otp.length < 4) {
+      Alert.alert('Error', 'Please enter a valid 4-digit OTP');
       return;
     }
 
@@ -223,7 +223,7 @@ const LoginScreen = ({ navigation }) => {
       const fullPhoneNumber = countryCode + phoneNumber;
       
       // Generate and store new OTP in Firestore
-      const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
       const otpData = {
         phoneNumber: fullPhoneNumber,
         otp: generatedOtp,
@@ -847,12 +847,12 @@ const LoginScreen = ({ navigation }) => {
                   <Ionicons name="key" size={20} color="#fff" style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Enter 6-digit OTP"
+                    placeholder="Enter 4-digit OTP"
                     placeholderTextColor="rgba(255,255,255,0.7)"
                     value={otp}
                     onChangeText={setOtp}
                     keyboardType="number-pad"
-                    maxLength={6}
+                    maxLength={4}
                   />
                 </View>
                 <View style={styles.resendOtpContainer}>

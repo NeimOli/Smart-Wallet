@@ -421,8 +421,21 @@ const DashboardScreen = ({ navigation, route }) => {
   ];
 
   useEffect(() => {
+    // Check if this is a phone/OTP login
+    if (route.params?.phoneNumber && route.params?.userData) {
+      console.log('DashboardScreen: Phone/OTP login detected', route.params.phoneNumber);
+      setIsBiometricLogin(false);
+      setUser(route.params.userData);
+      
+      // Load user profile using phone number
+      loadUserProfileByPhone(route.params.phoneNumber);
+      loadExpensesByPhone(route.params.phoneNumber);
+      
+      // Check device synchronization
+      checkDeviceSync();
+    } 
     // Check if this is a biometric login
-    if (route.params?.biometricUser) {
+    else if (route.params?.biometricUser) {
       console.log('DashboardScreen: Biometric login detected', route.params.biometricUser);
       setIsBiometricLogin(true);
       setUser(route.params.biometricUser);
@@ -554,6 +567,70 @@ const DashboardScreen = ({ navigation, route }) => {
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
+    }
+  };
+
+  const loadUserProfileByPhone = async (phoneNumber) => {
+    try {
+      console.log('DashboardScreen: Loading user profile by phone:', phoneNumber);
+      
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('phoneNumber', '==', phoneNumber)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (!userSnapshot.empty) {
+        const userData = userSnapshot.docs[0].data();
+        
+        console.log('DashboardScreen: User profile found by phone:', userData);
+        
+        // Handle Firebase Timestamp for createdAt
+        if (userData.createdAt) {
+          if (typeof userData.createdAt.toDate === 'function') {
+            userData.createdAt = userData.createdAt.toDate().toISOString();
+          } else {
+            const existingDate = new Date(userData.createdAt);
+            if (isNaN(existingDate.getTime())) {
+              userData.createdAt = new Date().toISOString();
+            } else {
+              userData.createdAt = existingDate.toISOString();
+            }
+          }
+        } else {
+          userData.createdAt = new Date().toISOString();
+        }
+        
+        setUserProfile(userData);
+        setPhoneNumber(phoneNumber);
+        console.log('DashboardScreen: User profile loaded successfully by phone');
+      } else {
+        console.log('DashboardScreen: No user profile found for phone:', phoneNumber);
+        // Create a default profile if no profile exists
+        const defaultProfile = {
+          firstName: 'User',
+          lastName: '',
+          email: '',
+          phoneNumber: phoneNumber,
+          createdAt: new Date().toISOString(),
+          uid: 'default-uid'
+        };
+        setUserProfile(defaultProfile);
+        setPhoneNumber(phoneNumber);
+      }
+    } catch (error) {
+      console.error('DashboardScreen: Error loading user profile by phone:', error);
+      // Create a default profile on error
+      const defaultProfile = {
+        firstName: 'User',
+        lastName: '',
+        email: '',
+        phoneNumber: phoneNumber,
+        createdAt: new Date().toISOString(),
+        uid: 'default-uid'
+      };
+      setUserProfile(defaultProfile);
+      setPhoneNumber(phoneNumber);
     }
   };
 
@@ -807,6 +884,80 @@ const DashboardScreen = ({ navigation, route }) => {
       setLoading(false);
     } catch (error) {
       console.error('Error loading expenses:', error);
+      Alert.alert('Error', 'Failed to load expenses. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadExpensesByPhone = async (phoneNumber) => {
+    try {
+      setLoading(true);
+      console.log('DashboardScreen: Loading expenses by phone:', phoneNumber);
+      
+      // First, get the user ID from the phone number
+      const usersQuery = query(
+        collection(db, 'users'),
+        where('phoneNumber', '==', phoneNumber)
+      );
+      const userSnapshot = await getDocs(usersQuery);
+      
+      if (userSnapshot.empty) {
+        console.log('DashboardScreen: No user found for phone:', phoneNumber);
+        setExpenses([]);
+        setLoading(false);
+        return;
+      }
+      
+      const userData = userSnapshot.docs[0].data();
+      const userId = userData.uid;
+      
+      console.log('DashboardScreen: Found user ID:', userId, 'for phone:', phoneNumber);
+      
+      // Load expenses by user ID
+      const expensesQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', userId)
+      );
+      const expenseSnapshot = await getDocs(expensesQuery);
+      
+      const expensesList = [];
+      expenseSnapshot.forEach(doc => {
+        expensesList.push({ id: doc.id, ...doc.data() });
+      });
+      
+      // Sort by date on client side (newest first)
+      expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
+      
+      // Calculate and set analytics data
+      console.log('DashboardScreen: About to calculate analytics with', expensesList.length, 'transactions');
+      const analytics = calculateAnalytics(expensesList);
+      console.log('DashboardScreen: Analytics calculated:', analytics);
+      setAnalyticsData(analytics);
+      setSpendingByCategory(analytics.categoryBreakdown);
+      
+      // Check budget alerts
+      if (analytics.budgetUtilization > 80) {
+        console.log('DashboardScreen: Budget alert triggered - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
+        if (budgetAlerts) {
+          Alert.alert(
+            'Budget Alert',
+            `You've used ${analytics.budgetUtilization.toFixed(0)}% of your monthly budget!`,
+            [
+              { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
+              { text: 'Dismiss', onPress: () => setBudgetAlerts(false) }
+            ]
+          );
+        }
+      } else {
+        console.log('DashboardScreen: No budget alert - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
+      }
+      
+      setExpenses(expensesList);
+      setLoading(false);
+      console.log('DashboardScreen: Expenses loaded successfully by phone');
+    } catch (error) {
+      console.error('DashboardScreen: Error loading expenses by phone:', error);
       Alert.alert('Error', 'Failed to load expenses. Please try again.');
     } finally {
       setLoading(false);
