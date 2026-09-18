@@ -338,6 +338,11 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                   <Text style={styles.transactionDate}>
                     {formatDate(transaction.date)}
                   </Text>
+                  <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(transaction.category) + '20' }]}>
+                    <Text style={[styles.categoryBadgeText, { color: getCategoryColor(transaction.category) }]}>
+                      {getCategoryIcon(transaction.category)} {transaction.category || 'Other'}
+                    </Text>
+                  </View>
                 </View>
               </View>
               <View style={styles.transactionRight}>
@@ -536,6 +541,18 @@ const styles = StyleSheet.create({
   transactionDate: {
     fontSize: 12,
     color: '#64748B',
+    marginBottom: 6,
+  },
+  categoryBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginTop: 2,
+  },
+  categoryBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   transactionRight: {
     alignItems: 'center',

@@ -76,7 +76,16 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
       'Bills': '📄',
       'Health': '🏥',
       'Other': '📦',
-      'Income': '💰'
+      'Income': '💰',
+      'Transfer': '💸',
+      // Micro categories
+      'Coffee': '☕',
+      'Snacks': '🍪',
+      'Parking': '🅿️',
+      'Tips': '💰',
+      'Misc': '🔧',
+      'Phone': '📱',
+      'Water': '💧',
     };
     return icons[category] || '📦';
   };
@@ -90,7 +99,16 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
       'Bills': '#FFEAA7',
       'Health': '#DDA0DD',
       'Other': '#B8B8B8',
-      'Income': '#10B981'
+      'Income': '#10B981',
+      'Transfer': '#6366F1',
+      // Micro categories
+      'Coffee': '#8B4513',
+      'Snacks': '#FFA500',
+      'Parking': '#4682B4',
+      'Tips': '#32CD32',
+      'Misc': '#708090',
+      'Phone': '#9370DB',
+      'Water': '#00CED1',
     };
     return colors[category] || '#B8B8B8';
   };

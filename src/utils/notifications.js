@@ -236,6 +236,19 @@ class NotificationService {
     });
   }
 
+  showMicroBudgetAlert(totalMicroSpending, limit = 500) {
+    const title = '☕ Micro Budget Alert!';
+    const body = `You've spent रू${totalMicroSpending.toFixed(2)} on micro expenses (coffee, snacks, etc.) recently! This exceeds your रू${limit} limit.`;
+
+    return this.showNotification(title, body, {
+      data: {
+        type: 'micro_budget_alert',
+        totalMicroSpending,
+        limit
+      }
+    });
+  }
+
   async isEnabled() {
     await this.checkPermission();
     return this.isSupported && this.permission === 'granted';

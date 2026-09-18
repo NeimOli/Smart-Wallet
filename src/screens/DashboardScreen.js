@@ -96,6 +96,7 @@ const DashboardScreen = ({ navigation, route }) => {
   // Analytics states
   const [spendingByCategory, setSpendingByCategory] = useState({});
   const [monthlyBudget, setMonthlyBudget] = useState(1000);
+  const [microBudgetLimit, setMicroBudgetLimit] = useState(500);
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -885,20 +886,32 @@ const DashboardScreen = ({ navigation, route }) => {
       setSpendingByCategory(analytics.categoryBreakdown);
       
       // Check budget alerts
-      if (analytics.budgetUtilization > 80) {
-        console.log('DashboardScreen: Budget alert triggered - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
-        if (budgetAlerts) {
+      if (budgetAlerts && analytics.budgetUtilization > 80) {
+        const today = new Date().toDateString();
+        const lastBudgetAlertDate = await AsyncStorage.getItem('lastBudgetAlertDate');
+        if (lastBudgetAlertDate !== today) {
+          await AsyncStorage.setItem('lastBudgetAlertDate', today);
+          const pct = analytics.budgetUtilization.toFixed(0);
+          // Push notification
+          notificationService.showNotification(
+            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
+            pct >= 100
+              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
+              : `You've used ${pct}% of your monthly budget (रू${monthlyBudget.toFixed(2)}).`,
+            { data: { type: 'budget_alert', utilization: analytics.budgetUtilization } }
+          );
+          // In-app alert
           Alert.alert(
-            'Budget Alert',
-            `You've used ${analytics.budgetUtilization.toFixed(0)}% of your monthly budget!`,
+            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
+            pct >= 100
+              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
+              : `You've used ${pct}% of your monthly budget. Consider adjusting your spending.`,
             [
               { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
-              { text: 'Dismiss', onPress: () => setBudgetAlerts(false) }
+              { text: 'OK' }
             ]
           );
         }
-      } else {
-        console.log('DashboardScreen: No budget alert - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
       }
       
       setExpenses(expensesList);
@@ -958,20 +971,30 @@ const DashboardScreen = ({ navigation, route }) => {
       setSpendingByCategory(analytics.categoryBreakdown);
       
       // Check budget alerts
-      if (analytics.budgetUtilization > 80) {
-        console.log('DashboardScreen: Budget alert triggered - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
-        if (budgetAlerts) {
+      if (budgetAlerts && analytics.budgetUtilization > 80) {
+        const today = new Date().toDateString();
+        const lastBudgetAlertDate = await AsyncStorage.getItem('lastBudgetAlertDate');
+        if (lastBudgetAlertDate !== today) {
+          await AsyncStorage.setItem('lastBudgetAlertDate', today);
+          const pct = analytics.budgetUtilization.toFixed(0);
+          notificationService.showNotification(
+            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
+            pct >= 100
+              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
+              : `You've used ${pct}% of your monthly budget (रू${monthlyBudget.toFixed(2)}).`,
+            { data: { type: 'budget_alert', utilization: analytics.budgetUtilization } }
+          );
           Alert.alert(
-            'Budget Alert',
-            `You've used ${analytics.budgetUtilization.toFixed(0)}% of your monthly budget!`,
+            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
+            pct >= 100
+              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
+              : `You've used ${pct}% of your monthly budget. Consider adjusting your spending.`,
             [
               { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
-              { text: 'Dismiss', onPress: () => setBudgetAlerts(false) }
+              { text: 'OK' }
             ]
           );
         }
-      } else {
-        console.log('DashboardScreen: No budget alert - utilization:', analytics.budgetUtilization.toFixed(2) + '%');
       }
       
       setExpenses(expensesList);
@@ -1038,6 +1061,7 @@ const DashboardScreen = ({ navigation, route }) => {
       
       // Check 2-week spending after adding expense
       await checkTwoWeekSpending();
+      await checkMicroBudgetSpending();
       
       Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
@@ -1133,6 +1157,13 @@ const DashboardScreen = ({ navigation, route }) => {
       Alert.alert('Error', 'Please enter a valid amount');
       return;
     }
+    
+    const availableBalance = getTotalIncome() - getTotalExpenses();
+    if (parseFloat(sendAmount) > availableBalance) {
+      Alert.alert('Insufficient Funds', `You only have रू${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
+      return;
+    }
+    
     setSendStep(3);
   };
 
@@ -1186,15 +1217,35 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
+  const saveMicroBudgetToStorage = async (limit) => {
+    try {
+      await AsyncStorage.setItem('microBudgetLimit', limit.toString());
+    } catch (error) {
+      console.log('Error saving micro budget:', error);
+    }
+  };
+
+  const saveBudgetAlertsToStorage = async (enabled) => {
+    try {
+      await AsyncStorage.setItem('budgetAlertsEnabled', enabled.toString());
+    } catch (error) {
+      console.log('Error saving budget alerts setting:', error);
+    }
+  };
+
   // Load budget from AsyncStorage
   const loadBudgetFromStorage = async () => {
     try {
       const storedBudget = await AsyncStorage.getItem('monthlyBudget');
-      if (storedBudget) {
-        setMonthlyBudget(parseFloat(storedBudget));
-      }
+      if (storedBudget) setMonthlyBudget(parseFloat(storedBudget));
+
+      const storedMicroLimit = await AsyncStorage.getItem('microBudgetLimit');
+      if (storedMicroLimit) setMicroBudgetLimit(parseFloat(storedMicroLimit));
+
+      const storedAlerts = await AsyncStorage.getItem('budgetAlertsEnabled');
+      if (storedAlerts !== null) setBudgetAlerts(storedAlerts === 'true');
     } catch (error) {
-      console.log('Error loading budget:', error);
+      console.log('Error loading budget settings:', error);
     }
   };
 
@@ -1357,9 +1408,64 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
+  const checkMicroBudgetSpending = async () => {
+    try {
+      const oneWeekAgo = new Date();
+      oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+      
+      const transactionsQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', userProfile?.uid || auth?.currentUser?.uid),
+        where('date', '>=', oneWeekAgo.toISOString())
+      );
+      
+      const querySnapshot = await getDocs(transactionsQuery);
+      let totalMicroSpending = 0;
+      
+      const microCategories = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
+      
+      querySnapshot.forEach(doc => {
+        const data = doc.data();
+        if (data.type === 'expense' && microCategories.includes(data.category)) {
+          totalMicroSpending += parseFloat(data.amount || 0);
+        }
+      });
+      
+      if (!budgetAlerts) return;
+
+      if (totalMicroSpending > microBudgetLimit) {
+        const today = new Date().toDateString();
+        const lastMicroAlertDate = await AsyncStorage.getItem('lastMicroAlertDate');
+        
+        if (lastMicroAlertDate !== today) {
+          await notificationService.showMicroBudgetAlert(totalMicroSpending, microBudgetLimit);
+          await AsyncStorage.setItem('lastMicroAlertDate', today);
+          
+          Alert.alert(
+            '☕ Micro Budget Alert',
+            `You've spent रू${totalMicroSpending.toFixed(2)} on small expenses this week! Your limit is रू${microBudgetLimit.toFixed(2)}.`,
+            [
+              { text: 'Adjust Limit', onPress: () => setShowAnalyticsModal(true) },
+              { text: 'OK' }
+            ]
+          );
+        }
+      }
+    } catch (error) {
+      console.error('Error checking micro budget:', error);
+    }
+  };
+
   const handleSendMoney = async () => {
     try {
       setSendProcessing(true);
+
+      const availableBalance = getTotalIncome() - getTotalExpenses();
+      if (parseFloat(sendAmount) > availableBalance) {
+        Alert.alert('Insufficient Funds', `You only have रू${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
+        setSendProcessing(false);
+        return;
+      }
 
       // Create transaction record for sent money
       const sendDescription = `Money sent via Smart Wallet to ${sendRecipient} - Phone: ${recipientPhone}`;
@@ -1600,7 +1706,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.balanceAmount}>रू{balance.toFixed(2)}</Text>
+          <Text style={styles.balanceAmount}>रू{Math.max(0, balance).toFixed(2)}</Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>Income</Text>
@@ -1744,6 +1850,34 @@ const DashboardScreen = ({ navigation, route }) => {
           </View>
           
           <ScrollView style={styles.modalContent}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Smart Paste (iOS/Bank SMS)</Text>
+              <TextInput
+                style={[styles.input, { backgroundColor: '#f0f8ff', borderColor: '#87cefa' }]}
+                placeholder="Paste bank/wallet SMS to auto-fill..."
+                placeholderTextColor="#666"
+                multiline
+                onChangeText={(text) => {
+                  if (!text) return;
+                  const amountMatch = text.match(/(?:Rs\.?|NPR|रू|Nrs\.?)\s*([0-9,.]+)/i) || text.match(/([0-9,.]+)\s*(?:Rs\.?|NPR|रू|Nrs\.?)/i);
+                  if (amountMatch && amountMatch[1]) {
+                    setAmount(amountMatch[1].replace(/,/g, ''));
+                  }
+                  
+                  const lower = text.toLowerCase();
+                  if (lower.includes('coffee') || lower.includes('cafe')) setCategory('Coffee');
+                  else if (lower.includes('mart') || lower.includes('store')) setCategory('Shopping');
+                  else if (lower.includes('taxi') || lower.includes('ride') || lower.includes('indrive') || lower.includes('pathao')) setCategory('Transport');
+                  else if (lower.includes('restaurant') || lower.includes('food') || lower.includes('burger')) setCategory('Food');
+                  else if (lower.includes('parking')) setCategory('Parking');
+                  else if (lower.includes('ntc') || lower.includes('ncell') || lower.includes('recharge')) setCategory('Phone');
+                  
+                  // Try to find recipient/merchant name (simple heuristic)
+                  setDescription('Auto-filled from SMS');
+                }}
+              />
+            </View>
+
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Description</Text>
               <TextInput
@@ -2496,7 +2630,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSectionTitle}>Budget Settings</Text>
                   <View style={styles.budgetSettings}>
-                    <Text style={styles.budgetLabel}>Monthly Budget</Text>
+                    <Text style={styles.budgetLabel}>Monthly Budget (रू)</Text>
                     <TextInput
                       style={styles.budgetInput}
                       value={monthlyBudget.toString()}
@@ -2506,19 +2640,35 @@ const DashboardScreen = ({ navigation, route }) => {
                         saveBudgetToStorage(newBudget);
                       }}
                       keyboardType="numeric"
-                      placeholder="Enter amount"
+                      placeholder="Enter monthly budget"
                     />
-                    <TouchableOpacity 
+                    <Text style={[styles.budgetLabel, { marginTop: 12 }]}>Weekly Micro Expense Limit (रू)</Text>
+                    <TextInput
+                      style={styles.budgetInput}
+                      value={microBudgetLimit.toString()}
+                      onChangeText={(text) => {
+                        const newLimit = parseFloat(text) || 0;
+                        setMicroBudgetLimit(newLimit);
+                        saveMicroBudgetToStorage(newLimit);
+                      }}
+                      keyboardType="numeric"
+                      placeholder="Enter micro expense limit"
+                    />
+                    <TouchableOpacity
                       style={styles.budgetAlertToggle}
-                      onPress={() => setBudgetAlerts(!budgetAlerts)}
+                      onPress={() => {
+                        const next = !budgetAlerts;
+                        setBudgetAlerts(next);
+                        saveBudgetAlertsToStorage(next);
+                      }}
                     >
-                      <Ionicons 
-                        name={budgetAlerts ? 'notifications' : 'notifications-off'} 
-                        size={20} 
-                        color={budgetAlerts ? '#10B981' : '#6B7280'} 
+                      <Ionicons
+                        name={budgetAlerts ? 'notifications' : 'notifications-off'}
+                        size={20}
+                        color={budgetAlerts ? '#10B981' : '#6B7280'}
                       />
                       <Text style={styles.budgetAlertText}>
-                        {budgetAlerts ? 'Alerts Enabled' : 'Alerts Disabled'}
+                        {budgetAlerts ? 'Notifications Enabled' : 'Notifications Disabled'}
                       </Text>
                     </TouchableOpacity>
                   </View>
