@@ -2,14 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { collection, deleteDoc, doc, getDocs, orderBy, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { auth, db } from '../firebase/config';
 
@@ -61,9 +61,14 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     { id: 'Water', name: '💧 Water', color: '#00CED1' }
   ];
 
+  // Load on mount, and reload every time this screen comes back into focus
+  // (e.g. after adding a transaction on Dashboard and navigating back here)
   useEffect(() => {
-    loadTransactions();
-  }, []);
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadTransactions();
+    });
+    return unsubscribe;
+  }, [navigation]);
 
   const loadTransactions = async () => {
     try {
@@ -143,10 +148,9 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const getFilteredTransactions = () => {
     if (filter === 'all') return transactions;
     if (filter === 'micro') {
-      // Filter for micro expenses (small amounts, typically under 500)
-      return transactions.filter(t => 
-        t.type === 'expense' && 
-        parseFloat(t.amount) < 500 &&
+      // Micro = any expense in a micro category, regardless of amount
+      return transactions.filter(t =>
+        t.type === 'expense' &&
         microCategories.some(cat => cat.id === t.category)
       );
     }
@@ -160,10 +164,10 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   };
 
   const getMicroExpensesTotal = () => {
+    // Match the same logic as getFilteredTransactions for 'micro'
     return transactions
-      .filter(t => 
-        t.type === 'expense' && 
-        parseFloat(t.amount) < 500 &&
+      .filter(t =>
+        t.type === 'expense' &&
         microCategories.some(cat => cat.id === t.category)
       )
       .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);

@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { CameraView } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
@@ -31,6 +30,7 @@ import {
     View
 } from 'react-native';
 import { LineChart, PieChart } from 'react-native-chart-kit';
+import QRCode from 'react-native-qrcode-svg';
 import { auth, db } from '../firebase/config';
 import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
@@ -79,9 +79,10 @@ const DashboardScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showQRModal, setShowQRModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [qrCodeData, setQrCodeData] = useState('');
+  // Camera permission managed via expo-camera hook
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [biometricSupported, setBiometricSupported] = useState(false);
   const [biometricEnrolled, setBiometricEnrolled] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -89,7 +90,6 @@ const DashboardScreen = ({ navigation, route }) => {
   const [biometricType, setBiometricType] = useState(null); // 'faceid', 'fingerprint', or null
   const [showScannerModal, setShowScannerModal] = useState(false);
   const [showSendMoneyModal, setShowSendMoneyModal] = useState(false);
-  const [cameraPermission, setCameraPermission] = useState(null);
   const [scannedData, setScannedData] = useState(null);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
   
@@ -382,13 +382,14 @@ const DashboardScreen = ({ navigation, route }) => {
     console.log('DashboardScreen: Analytics refreshed:', analytics);
   };
 
-  // Auto-refresh function for after task completion
+  // Refresh analytics after a transaction write so the UI reflects the latest data.
+  // loadExpenses() is always awaited before this, so we only need to
+  // recalculate from the already-updated expenses state — no second Firestore fetch.
   const triggerAutoRefresh = () => {
-    console.log('DashboardScreen: Triggering auto-refresh after task completion');
     setTimeout(() => {
-      loadExpenses();
-      console.log('DashboardScreen: Auto-refresh completed');
-    }, 1000); // Wait 1 second for data to sync
+      refreshAnalytics();
+      console.log('DashboardScreen: Analytics refreshed after task completion');
+    }, 300); // short delay so React has committed the new expenses state
   };
 
   const categories = [
@@ -1576,42 +1577,69 @@ const DashboardScreen = ({ navigation, route }) => {
 
   // Camera and Scanner functions
   const handleScanPay = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    setCameraPermission(status);
-    
-    if (status !== 'granted') {
-      Alert.alert(
-        'Camera Permission Required',
-        'Camera access is required to scan QR codes for payments.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Open Settings', 
-            onPress: () => {
-              if (Platform.OS === 'ios') {
-                Linking.openURL('app-settings:');
-              } else {
-                Linking.openSettings();
+    // Use the expo-camera permission hook — request only if not already granted
+    if (!cameraPermission?.granted) {
+      const result = await requestCameraPermission();
+      if (!result.granted) {
+        Alert.alert(
+          'Camera Permission Required',
+          'Camera access is required to scan QR codes for payments.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                if (Platform.OS === 'ios') {
+                  Linking.openURL('app-settings:');
+                } else {
+                  Linking.openSettings();
+                }
               }
             }
-          }
-        ]
-      );
-      return;
+          ]
+        );
+        return;
+      }
     }
-    
+
     setShowScannerModal(true);
     setScannedData(null);
-    setScannerMode('scan'); // Start in scan mode
+    setScannerMode('scan');
   };
 
   const handleBarcodeScanned = ({ type, data }) => {
+    // Prevent firing twice while state updates
+    if (scannedData) return;
     setScannedData(data);
     setShowScannerModal(false);
-    
-    if (data) {
-      Alert.alert('QR Code Scanned', `Scanned data: ${data}`);
+
+    if (!data) return;
+
+    // Try to parse a SmartWallet QR code (smartwallet://receive?data=...)
+    try {
+      if (data.startsWith('smartwallet://receive?data=')) {
+        const encoded = data.replace('smartwallet://receive?data=', '');
+        const parsed = JSON.parse(decodeURIComponent(encoded));
+
+        // Pre-fill Send Money with the recipient's details
+        if (parsed.phoneNumber) {
+          setRecipientPhone(parsed.phoneNumber.replace('+977', ''));
+          setRecipientName(parsed.name || '');
+          setSendStep(2); // Skip to amount entry
+          setShowSendMoneyModal(true);
+          return;
+        }
+      }
+    } catch (e) {
+      // Not a SmartWallet QR — fall through to generic alert
     }
+
+    // Generic QR code — show raw data and let user decide
+    Alert.alert(
+      'QR Code Scanned',
+      `Scanned data:\n${data}`,
+      [{ text: 'OK' }]
+    );
   };
 
   const closeScanner = () => {
@@ -1621,16 +1649,14 @@ const DashboardScreen = ({ navigation, route }) => {
   };
 
   const generateUserQRData = () => {
-    // Generate QR code data for receiving payments
-    const userData = {
+    // Stable QR payload — no timestamp so the QR stays the same every time
+    const payload = {
       userId: userProfile?.uid || auth?.currentUser?.uid,
-      email: userProfile?.email,
       phoneNumber: userProfile?.phoneNumber,
       name: `${userProfile?.firstName} ${userProfile?.lastName}`,
       type: 'payment_request',
-      timestamp: new Date().toISOString()
     };
-    const qrData = `smartwallet://receive?data=${encodeURIComponent(JSON.stringify(userData))}`;
+    const qrData = `smartwallet://receive?data=${encodeURIComponent(JSON.stringify(payload))}`;
     setQrCodeData(qrData);
     return qrData;
   };
