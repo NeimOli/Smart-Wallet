@@ -249,50 +249,59 @@ const AllTransactionsScreen = ({ navigation, route }) => {
 
       {/* Summary Cards */}
       <View style={styles.summaryContainer}>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>
-            {filter === 'micro' ? 'Micro Expenses' : 'Total Income'}
-          </Text>
-          <Text style={[
-            styles.summaryValue,
-            filter === 'micro' ? styles.summaryValueNegative : styles.summaryValuePositive
-          ]}>
-            {filter === 'micro' ? '-रू' : '+रू'}
-            {(filter === 'micro' ? getMicroExpensesTotal() : getTotalByType('income')).toFixed(2)}
-          </Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>
-            {filter === 'micro' ? 'Micro Count' : 'Total Expenses'}
-          </Text>
-          <Text style={[
-            styles.summaryValue,
-            filter === 'micro' ? styles.summaryValue : styles.summaryValueNegative
-          ]}>
-            {filter === 'micro' 
-              ? getFilteredTransactions().length 
-              : '-रू' + getTotalByType('expense').toFixed(2)
-            }
-          </Text>
-        </View>
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>
-            {filter === 'micro' ? 'Avg Micro' : 'Net Balance'}
-          </Text>
-          <Text style={[
-            styles.summaryValue,
-            filter === 'micro' ? styles.summaryValue : (getTotalByType('income') - getTotalByType('expense') >= 0 
-              ? styles.summaryValuePositive 
-              : styles.summaryValueNegative)
-          ]}>
-            {filter === 'micro' 
-              ? 'रू' + (getFilteredTransactions().length > 0 
-                  ? (getMicroExpensesTotal() / getFilteredTransactions().length).toFixed(2) 
-                  : '0.00')
-              : 'रू' + (getTotalByType('income') - getTotalByType('expense')).toFixed(2)
-            }
-          </Text>
-        </View>
+        {(() => {
+          const filtered = getFilteredTransactions();
+          const microTotal = getMicroExpensesTotal();
+          const microAvg = filtered.length > 0 ? (microTotal / filtered.length).toFixed(2) : '0.00';
+          return (
+            <>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>
+                  {filter === 'micro' ? 'Micro Total' : 'Total Income'}
+                </Text>
+                <Text style={[
+                  styles.summaryValue,
+                  filter === 'micro' ? styles.summaryValueNegative : styles.summaryValuePositive
+                ]}>
+                  {filter === 'micro' ? '-रू' : '+रू'}
+                  {(filter === 'micro' ? microTotal : getTotalByType('income')).toFixed(2)}
+                </Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>
+                  {filter === 'micro' ? 'No. of Items' : 'Total Expenses'}
+                </Text>
+                <Text style={[
+                  styles.summaryValue,
+                  filter === 'micro' ? styles.summaryValue : styles.summaryValueNegative
+                ]}>
+                  {filter === 'micro'
+                    ? `${filtered.length} items`
+                    : '-रू' + getTotalByType('expense').toFixed(2)
+                  }
+                </Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>
+                  {filter === 'micro' ? 'Avg per Item' : 'Net Balance'}
+                </Text>
+                <Text style={[
+                  styles.summaryValue,
+                  filter === 'micro'
+                    ? styles.summaryValue
+                    : (getTotalByType('income') - getTotalByType('expense') >= 0
+                        ? styles.summaryValuePositive
+                        : styles.summaryValueNegative)
+                ]}>
+                  {filter === 'micro'
+                    ? `रू${microAvg}`
+                    : 'रू' + (getTotalByType('income') - getTotalByType('expense')).toFixed(2)
+                  }
+                </Text>
+              </View>
+            </>
+          );
+        })()}
       </View>
 
       {/* Transactions List */}
@@ -313,7 +322,11 @@ const AllTransactionsScreen = ({ navigation, route }) => {
             <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
             <Text style={styles.emptyStateText}>No transactions found</Text>
             <Text style={styles.emptyStateSubtext}>
-              {filter === 'all' ? 'Start adding transactions to see them here' : `No ${filter} transactions found`}
+              {filter === 'all'
+                ? 'Start adding transactions to see them here'
+                : filter === 'micro'
+                ? 'No micro expenses yet (Coffee, Snacks, Parking, etc.)'
+                : `No ${filter} transactions found`}
             </Text>
           </View>
         ) : (
