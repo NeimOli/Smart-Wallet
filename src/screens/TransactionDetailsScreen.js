@@ -10,8 +10,10 @@ import {
     TouchableOpacity,
     View
 } from 'react-native';
+import useLanguage from '../hooks/useLanguage';
 
 const TransactionDetailsScreen = ({ navigation, route }) => {
+  const { t } = useLanguage();
   const [transaction, setTransaction] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -141,7 +143,7 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
         <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Transaction Details</Text>
+        <Text style={styles.headerTitle}>{t('transactionDetails')}</Text>
         <TouchableOpacity style={styles.headerButton} onPress={shareTransaction}>
           <Ionicons name="share-outline" size={24} color="#1F2937" />
         </TouchableOpacity>
@@ -160,7 +162,7 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
           </View>
           <View style={styles.typeInfo}>
             <Text style={styles.typeLabel}>
-              {transaction.type === 'income' ? 'Income' : 'Expense'}
+              {transaction.type === 'income' ? t('income') : t('expenses')}
             </Text>
             <Text style={[
               styles.amount,
@@ -173,15 +175,15 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
 
         {/* Details Card */}
         <View style={styles.detailsCard}>
-          <Text style={styles.cardTitle}>Transaction Details</Text>
+          <Text style={styles.cardTitle}>{t('transactionDetails')}</Text>
           
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Description</Text>
+            <Text style={styles.detailLabel}>{t('description')}</Text>
             <Text style={styles.detailValue}>{transaction.description}</Text>
           </View>
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Category</Text>
+            <Text style={styles.detailLabel}>{t('category')}</Text>
             <View style={styles.categoryBadge}>
               <Text style={styles.categoryText}>
                 {getCategoryIcon(transaction.category)} {transaction.category}
@@ -190,7 +192,7 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
           </View>
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Date</Text>
+            <Text style={styles.detailLabel}>{t('date')}</Text>
             <Text style={styles.detailValue}>
               {new Date(transaction.date).toLocaleDateString('en-US', {
                 weekday: 'long',
@@ -202,7 +204,7 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
           </View>
 
           <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Time</Text>
+            <Text style={styles.detailLabel}>{t('time')}</Text>
             <Text style={styles.detailValue}>
               {new Date(transaction.date).toLocaleTimeString('en-US', {
                 hour: '2-digit',
@@ -215,37 +217,37 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
         {/* Payment Method Details */}
         {transaction.paymentMethod && (
           <View style={styles.detailsCard}>
-            <Text style={styles.cardTitle}>Payment Method</Text>
+            <Text style={styles.cardTitle}>{t('paymentMethod')}</Text>
             
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Method</Text>
+              <Text style={styles.detailLabel}>{t('method')}</Text>
               <Text style={styles.detailValue}>{transaction.paymentMethod}</Text>
             </View>
 
             {transaction.phoneNumber && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Phone Number</Text>
+                <Text style={styles.detailLabel}>{t('phoneNumber')}</Text>
                 <Text style={styles.detailValue}>{transaction.phoneNumber}</Text>
               </View>
             )}
 
             {transaction.bankName && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Bank Name</Text>
+                <Text style={styles.detailLabel}>{t('bankName')}</Text>
                 <Text style={styles.detailValue}>{transaction.bankName}</Text>
               </View>
             )}
 
             {transaction.bankNumber && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Account Number</Text>
+                <Text style={styles.detailLabel}>{t('accountNumber')}</Text>
                 <Text style={styles.detailValue}>{transaction.bankNumber}</Text>
               </View>
             )}
 
             {transaction.accountName && (
               <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Account Name</Text>
+                <Text style={styles.detailLabel}>{t('accountName')}</Text>
                 <Text style={styles.detailValue}>{transaction.accountName}</Text>
               </View>
             )}

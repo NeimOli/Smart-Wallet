@@ -857,7 +857,7 @@ const LoginScreen = ({ navigation }) => {
                 <Text style={styles.authButtonText}>
                   {loading 
                     ? 'Processing...' 
-                    : (showOtpInput ? 'Verify OTP' : 'Send OTP')
+                    : (showOtpInput ? 'Verify OTP' : 'Login')
                   }
                 </Text>
               </TouchableOpacity>

@@ -12,8 +12,10 @@ import {
   View
 } from 'react-native';
 import { auth, db } from '../firebase/config';
+import useLanguage from '../hooks/useLanguage';
 
 const AllTransactionsScreen = ({ navigation, route }) => {
+  const { t } = useLanguage();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -207,7 +209,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         >
           <Ionicons name="arrow-back" size={24} color="#667eea" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>All Transactions</Text>
+        <Text style={styles.headerTitle}>{t('allTransactions')}</Text>
         <View style={styles.headerRight} />
       </View>
 
@@ -218,7 +220,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           onPress={() => setFilter('all')}
         >
           <Text style={[styles.filterTabText, filter === 'all' && styles.filterTabTextActive]}>
-            All
+            {t('all')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -226,7 +228,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           onPress={() => setFilter('income')}
         >
           <Text style={[styles.filterTabText, filter === 'income' && styles.filterTabTextActive]}>
-            Income
+            {t('income')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -234,7 +236,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           onPress={() => setFilter('expense')}
         >
           <Text style={[styles.filterTabText, filter === 'expense' && styles.filterTabTextActive]}>
-            Expenses
+            {t('expenses')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -242,7 +244,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           onPress={() => setFilter('micro')}
         >
           <Text style={[styles.filterTabText, filter === 'micro' && styles.filterTabTextActive]}>
-            Micro
+            {t('micro')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -257,7 +259,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
             <>
               <View style={styles.summaryCard}>
                 <Text style={styles.summaryLabel}>
-                  {filter === 'micro' ? 'Micro Total' : 'Total Income'}
+                  {filter === 'micro' ? t('microTotal') : t('totalIncome')}
                 </Text>
                 <Text style={[
                   styles.summaryValue,
@@ -269,7 +271,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
               </View>
               <View style={styles.summaryCard}>
                 <Text style={styles.summaryLabel}>
-                  {filter === 'micro' ? 'No. of Items' : 'Total Expenses'}
+                  {filter === 'micro' ? t('noOfItems') : t('totalExpenses')}
                 </Text>
                 <Text style={[
                   styles.summaryValue,
@@ -283,7 +285,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
               </View>
               <View style={styles.summaryCard}>
                 <Text style={styles.summaryLabel}>
-                  {filter === 'micro' ? 'Avg per Item' : 'Net Balance'}
+                  {filter === 'micro' ? t('avgPerItem') : t('netBalance')}
                 </Text>
                 <Text style={[
                   styles.summaryValue,

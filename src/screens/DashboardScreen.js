@@ -34,6 +34,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { auth, db } from '../firebase/config';
 import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
+import { getTranslator } from '../utils/translations';
 
 const DashboardScreen = ({ navigation, route }) => {
   const [user, setUser] = useState(null);
@@ -105,155 +106,18 @@ const DashboardScreen = ({ navigation, route }) => {
   const [selectedLanguage, setSelectedLanguage] = useState('nepali');
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
   
-  // Translation system
-  const translations = {
-    nepali: {
-      greeting: 'Good morning',
-      welcome: 'Welcome to Smart Wallet',
-      totalBalance: 'Total Balance',
-      recentTransactions: 'Recent Transactions',
-      quickActions: 'Quick Actions',
-      addExpense: 'Add Expense',
-      addMoney: 'Add Money',
-      sendMoney: 'Send Money',
-      analytics: 'Analytics',
-      scanPay: 'Scan & Pay',
-      profile: 'Profile',
-      settings: 'Settings',
-      logout: 'Logout',
-      amount: 'Amount',
-      category: 'Category',
-      description: 'Description',
-      date: 'Date',
-      send: 'Send',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-      success: 'Success',
-      error: 'Error',
-      loading: 'Loading...',
-      noData: 'No data available',
-      // Add more translations as needed
-    },
-    nepali_newari: {
-      greeting: 'Good morning',
-      welcome: 'Welcome to Smart Wallet',
-      totalBalance: 'Total Balance',
-      recentTransactions: 'Recent Transactions',
-      quickActions: 'Quick Actions',
-      addExpense: 'Add Expense',
-      addMoney: 'Add Money',
-      sendMoney: 'Send Money',
-      analytics: 'Analytics',
-      scanPay: 'Scan & Pay',
-      profile: 'Profile',
-      settings: 'Settings',
-      logout: 'Logout',
-      amount: 'Amount',
-      category: 'Category',
-      description: 'Description',
-      date: 'Date',
-      send: 'Send',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-      success: 'Success',
-      error: 'Error',
-      loading: 'Loading...',
-      noData: 'No data available',
-    },
-    maithili: {
-      greeting: 'Good morning',
-      welcome: 'Welcome to Smart Wallet',
-      totalBalance: 'Total Balance',
-      recentTransactions: 'Recent Transactions',
-      quickActions: 'Quick Actions',
-      addExpense: 'Add Expense',
-      addMoney: 'Add Money',
-      sendMoney: 'Send Money',
-      analytics: 'Analytics',
-      scanPay: 'Scan & Pay',
-      profile: 'Profile',
-      settings: 'Settings',
-      logout: 'Logout',
-      amount: 'Amount',
-      category: 'Category',
-      description: 'Description',
-      date: 'Date',
-      send: 'Send',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-      success: 'Success',
-      error: 'Error',
-      loading: 'Loading...',
-      noData: 'No data available',
-    },
-    bhojpuri: {
-      greeting: 'Good morning',
-      welcome: 'Welcome to Smart Wallet',
-      totalBalance: 'Total Balance',
-      recentTransactions: 'Recent Transactions',
-      quickActions: 'Quick Actions',
-      addExpense: 'Add Expense',
-      addMoney: 'Add Money',
-      sendMoney: 'Send Money',
-      analytics: 'Analytics',
-      scanPay: 'Scan & Pay',
-      profile: 'Profile',
-      settings: 'Settings',
-      logout: 'Logout',
-      amount: 'Amount',
-      category: 'Category',
-      description: 'Description',
-      date: 'Date',
-      send: 'Send',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-      success: 'Success',
-      error: 'Error',
-      loading: 'Loading...',
-      noData: 'No data available',
-    },
-    english: {
-      greeting: 'Good morning',
-      welcome: 'Welcome to Smart Wallet',
-      totalBalance: 'Total Balance',
-      recentTransactions: 'Recent Transactions',
-      quickActions: 'Quick Actions',
-      addExpense: 'Add Expense',
-      addMoney: 'Add Money',
-      sendMoney: 'Send Money',
-      analytics: 'Analytics',
-      scanPay: 'Scan & Pay',
-      profile: 'Profile',
-      settings: 'Settings',
-      logout: 'Logout',
-      amount: 'Amount',
-      category: 'Category',
-      description: 'Description',
-      date: 'Date',
-      send: 'Send',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-      success: 'Success',
-      error: 'Error',
-      loading: 'Loading...',
-      noData: 'No data available',
-    }
-  };
-  
-  // Get translation function
-  const t = (key) => {
-    return translations[selectedLanguage]?.[key] || translations.nepali[key] || key;
-  };
+  // Translation function from shared translations
+  const t = getTranslator(selectedLanguage);
   
   // Nepali languages data
   const nepaliLanguages = [
     { code: 'nepali', name: 'नेपाली', englishName: 'Nepali' },
-    { code: 'nepali_newari', name: 'नेपाली (नयाउ)', englishName: 'Nepali (Newari)' },
+    { code: 'nepali_newari', name: 'नेपाली (नेवारी)', englishName: 'Nepali (Newari)' },
     { code: 'maithili', name: 'मैथिली', englishName: 'Maithili' },
     { code: 'bhojpuri', name: 'भोजपुरी', englishName: 'Bhojpuri' },
     { code: 'tamang', name: 'तामाङ', englishName: 'Tamang' },
-    { 'code': 'sherpa', name: 'शेर्पा', englishName: 'Sherpa' },
-    { code: 'magar', name: 'मगरार', englishName: 'Magar' },
+    { code: 'sherpa', name: 'शेर्पा', englishName: 'Sherpa' },
+    { code: 'magar', name: 'मगर', englishName: 'Magar' },
     { code: 'awadhi', name: 'अवधी', englishName: 'Awadhi' },
     { code: 'limbu', name: 'लिम्बु', englishName: 'Limbu' },
     { code: 'rajbanshi', name: 'राजबंशी', englishName: 'Rajbanshi' },
@@ -1256,13 +1120,13 @@ const DashboardScreen = ({ navigation, route }) => {
     const hour = now.getHours();
     
     if (hour >= 5 && hour < 12) {
-      return 'Good Morning';
+      return t('greeting_morning');
     } else if (hour >= 12 && hour < 17) {
-      return 'Good Afternoon';
+      return t('greeting_afternoon');
     } else if (hour >= 17 && hour < 21) {
-      return 'Good Evening';
+      return t('greeting_evening');
     } else {
-      return 'Good Night';
+      return t('greeting_night');
     }
   };
 
@@ -1666,7 +1530,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const updateLanguage = async (language) => {
     try {
-      // Update local state
+      // Update local state immediately
       setSelectedLanguage(language);
       
       // Save to AsyncStorage for persistence
@@ -1674,33 +1538,46 @@ const DashboardScreen = ({ navigation, route }) => {
       
       // Update local state
       if (userProfile) {
-        setUserProfile({
-          ...userProfile,
-          language
-        });
+        setUserProfile(prev => prev ? ({ ...prev, language }) : prev);
       }
       
-      // Update in Firestore
-      if (auth?.currentUser?.email) {
-        const usersQuery = query(
-          collection(db, 'users'),
-          where('email', '==', auth.currentUser.email)
-        );
-        const userSnapshot = await getDocs(usersQuery);
-        
-        if (!userSnapshot.empty) {
-          const userDoc = userSnapshot.docs[0];
-          await updateDoc(userDoc.ref, {
-            language,
-            updatedAt: new Date()
-          });
+      // Update in Firestore safely if available (works for phone auth and email auth)
+      try {
+        if (userProfile?.phoneNumber) {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', userProfile.phoneNumber)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            await updateDoc(userSnapshot.docs[0].ref, {
+              language,
+              updatedAt: new Date()
+            });
+          }
+        } else if (auth?.currentUser?.email) {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('email', '==', auth.currentUser.email)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            await updateDoc(userSnapshot.docs[0].ref, {
+              language,
+              updatedAt: new Date()
+            });
+          }
         }
+      } catch (dbError) {
+        console.warn('DashboardScreen: Firestore language sync failed:', dbError);
       }
       
+      const langObj = nepaliLanguages.find(lang => lang.code === language);
+      const translator = getTranslator(language);
       Alert.alert(
-        'Language Updated',
-        `Language has been set to ${nepaliLanguages.find(lang => lang.code === language)?.name || 'Nepali'}`,
-        [{ text: 'OK' }]
+        translator('success') || 'Language Updated',
+        `Language has been set to ${langObj?.name || 'Nepali'} (${langObj?.englishName || 'Nepali'})`,
+        [{ text: translator('ok') || 'OK' }]
       );
     } catch (error) {
       console.error('Error updating language:', error);
@@ -1715,7 +1592,7 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <View>
-              <Text style={styles.greeting}>{greeting},</Text>
+              <Text style={styles.greeting}>{getTimeBasedGreeting()},</Text>
               <Text style={styles.userName}>{userProfile?.firstName || 'User'}</Text>
             </View>
             <TouchableOpacity style={styles.profileButton} onPress={() => setShowProfileModal(true)}>
@@ -1735,11 +1612,11 @@ const DashboardScreen = ({ navigation, route }) => {
           <Text style={styles.balanceAmount}>रू{Math.max(0, balance).toFixed(2)}</Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Income</Text>
+              <Text style={styles.statLabel}>{t('income')}</Text>
               <Text style={styles.statValuePositive}>+रू{getTotalIncome().toFixed(2)}</Text>
             </View>
             <View style={styles.statItem}>
-              <Text style={styles.statLabel}>Expenses</Text>
+              <Text style={styles.statLabel}>{t('expenses')}</Text>
               <Text style={styles.statValueNegative}>-रू{totalExpenses.toFixed(2)}</Text>
             </View>
           </View>
@@ -1780,14 +1657,14 @@ const DashboardScreen = ({ navigation, route }) => {
               biometricUser: route.params?.biometricUser,
               userId: userProfile?.uid || auth?.currentUser?.uid
             })}>
-              <Text style={styles.seeAllText}>See All</Text>
+              <Text style={styles.seeAllText}>{t('seeAll')}</Text>
             </TouchableOpacity>
           </View>
           
           {expenses.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
-              <Text style={styles.emptyStateText}>No transactions yet</Text>
+              <Text style={styles.emptyStateText}>{t('noTransactions')}</Text>
               <Text style={styles.emptyStateSubtext}>Add your first expense to get started</Text>
             </View>
           ) : (
@@ -1850,13 +1727,13 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={[styles.footerActionIcon, { backgroundColor: '#10B981' }]}>
             <Ionicons name="qr-code-outline" size={20} color="#fff" />
           </View>
-          <Text style={styles.footerActionText}>Scan & Pay</Text>
+          <Text style={styles.footerActionText}>{t('scanPay')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.footerActionButton} onPress={() => setShowAnalyticsModal(true)}>
           <View style={[styles.footerActionIcon, { backgroundColor: '#8B5CF6' }]}>
             <Ionicons name="bar-chart-outline" size={20} color="#fff" />
           </View>
-          <Text style={styles.footerActionText}>Analytics</Text>
+          <Text style={styles.footerActionText}>{t('analytics')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -2183,7 +2060,7 @@ const DashboardScreen = ({ navigation, route }) => {
       >
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Profile</Text>
+            <Text style={styles.modalTitle}>{t('profile')}</Text>
             <TouchableOpacity onPress={() => setShowProfileModal(false)}>
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
@@ -2203,37 +2080,37 @@ const DashboardScreen = ({ navigation, route }) => {
 
             {/* Profile Information */}
             <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>Account Information</Text>
+              <Text style={styles.profileSectionTitle}>{t('accountInformation')}</Text>
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>First Name</Text>
+                <Text style={styles.profileInfoLabel}>{t('firstName')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.firstName || 'Not set'}</Text>
               </View>
               
               {userProfile?.middleName && userProfile.middleName.trim() !== '' && (
                 <View style={styles.profileInfoItem}>
-                  <Text style={styles.profileInfoLabel}>Middle Name</Text>
+                  <Text style={styles.profileInfoLabel}>{t('middleName')}</Text>
                   <Text style={styles.profileInfoValue}>{userProfile.middleName}</Text>
                 </View>
               )}
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Last Name</Text>
+                <Text style={styles.profileInfoLabel}>{t('lastName')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.lastName || 'Not set'}</Text>
               </View>
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Email</Text>
+                <Text style={styles.profileInfoLabel}>{t('email')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.email || 'Not set'}</Text>
               </View>
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Phone Number</Text>
+                <Text style={styles.profileInfoLabel}>{t('phoneNumber')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.phoneNumber || 'Not set'}</Text>
               </View>
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Member Since</Text>
+                <Text style={styles.profileInfoLabel}>{t('memberSince')}</Text>
                 <Text style={styles.profileInfoValue}>
                   {(() => {
                     console.log('DashboardScreen: Rendering Member Since - userProfile:', userProfile);
@@ -2272,10 +2149,10 @@ const DashboardScreen = ({ navigation, route }) => {
 
             {/* Language Settings */}
             <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>Language Settings</Text>
+              <Text style={styles.profileSectionTitle}>{t('languageSettings')}</Text>
               
               <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Preferred Language</Text>
+                <Text style={styles.profileInfoLabel}>{t('preferredLanguage')}</Text>
                 <TouchableOpacity 
                   style={styles.languageDropdown}
                   onPress={() => setShowLanguageDropdown(!showLanguageDropdown)}
@@ -2292,7 +2169,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 
                 {showLanguageDropdown && (
                   <View style={styles.languageDropdownList}>
-                    <ScrollView style={{maxHeight: 200}}>
+                    <ScrollView style={{maxHeight: 200}} nestedScrollEnabled={true}>
                       {nepaliLanguages.map((language) => (
                         <TouchableOpacity
                           key={language.code}
@@ -2325,7 +2202,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
             {/* Biometric Settings */}
             <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>Biometric Access</Text>
+              <Text style={styles.profileSectionTitle}>{t('biometricAccess')}</Text>
 
               {!biometricSupported ? (
                 <View style={styles.biometricUnavailableRow}>
@@ -2424,20 +2301,20 @@ const DashboardScreen = ({ navigation, route }) => {
 
             {/* Account Stats */}
             <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>Account Statistics</Text>
+              <Text style={styles.profileSectionTitle}>{t('accountStatistics')}</Text>
               
               <View style={styles.statsGrid}>
                 <View style={styles.statCard}>
                   <Text style={styles.statNumber}>{expenses.length}</Text>
-                  <Text style={styles.statLabel}>Transactions</Text>
+                  <Text style={styles.statLabel}>{t('transactions')}</Text>
                 </View>
                 <View style={styles.statCard}>
                   <Text style={styles.statNumber}>{categories.length}</Text>
-                  <Text style={styles.statLabel}>Categories</Text>
+                  <Text style={styles.statLabel}>{t('categories')}</Text>
                 </View>
                 <View style={styles.statCard}>
                   <Text style={styles.statNumber}>{paymentMethods.length}</Text>
-                  <Text style={styles.statLabel}>Payment Methods</Text>
+                  <Text style={styles.statLabel}>{t('paymentMethods')}</Text>
                 </View>
               </View>
             </View>
@@ -2445,7 +2322,7 @@ const DashboardScreen = ({ navigation, route }) => {
             {/* Logout Button */}
             <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
               <Ionicons name="log-out-outline" size={20} color="#fff" />
-              <Text style={styles.logoutButtonText}>Log Out</Text>
+              <Text style={styles.logoutButtonText}>{t('logout')}</Text>
             </TouchableOpacity>
           </ScrollView>
         </View>
