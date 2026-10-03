@@ -363,11 +363,11 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'ग्राहक सेवा'
     ],
     title: 'Contact Customer Support',
-    reply: `स्मार्टवालेट ग्राहक सेवा सधैं तपाईंको सेवामा उपलब्ध छ!
+    reply: `Our SmartWallet customer support team is always here for you! 🙏
 
-कुनै पनि समस्या, जिज्ञासा वा प्राविधिक सहयोगको लागि तपाईं सिधै यहीँबाट **सपोर्ट टिकट** दर्ता गर्न सक्नुहुन्छ। हाम्रो टिमले तपाईंको केस तुरुन्तै समीक्षा गरी सम्पर्क गर्नेछ।
+For any issue, query, or technical help, you can raise a **Support Ticket** directly from here. Our team will review your case and follow up with you shortly.
 
-सपोर्ट टिकट दर्ता गर्न तलको बटन ट्याप गर्नुहोस्:`,
+Tap the button below to submit your support ticket:`,
     action: { type: 'SUBMIT_TICKET', label: '🎫 Submit Support Ticket' }
   }
 ];
