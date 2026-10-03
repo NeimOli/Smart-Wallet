@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
@@ -36,6 +37,11 @@ import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
 import { getTranslator } from '../utils/translations';
 import SmartyChatModal from '../components/SmartyChatModal';
+import {
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+  useFonts as usePoppins,
+} from '@expo-google-fonts/poppins';
 
 const DashboardScreen = ({ navigation, route }) => {
   const [user, setUser] = useState(null);
@@ -319,6 +325,11 @@ const DashboardScreen = ({ navigation, route }) => {
     { id: 'eSewa', name: 'eSewa', icon: '💳', color: '#6366F1' },
     { id: 'Bank', name: 'Bank Transfer', icon: '🏦', color: '#F59E0B' }
   ];
+
+  const [poppinsLoaded] = usePoppins({
+    Poppins_600SemiBold,
+    Poppins_700Bold,
+  });
 
   useEffect(() => {
     // Check if this is a phone/OTP login
@@ -1782,28 +1793,48 @@ const DashboardScreen = ({ navigation, route }) => {
 
 
         </View>
+
+        {/* Bottom padding so content isn't hidden behind fixed footer */}
+        <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* FOOTER ACTIONS */}
+      {/* FOOTER ACTIONS - fixed floating transparent bar */}
       <View style={styles.footerActions}>
-        <TouchableOpacity style={styles.footerActionButton} onPress={handleScanPay}>
-          <View style={[styles.footerActionIcon, { backgroundColor: '#10B981' }]}>
-            <Ionicons name="qr-code-outline" size={20} color="#fff" />
-          </View>
-          <Text style={styles.footerActionText}>{t('scanPay')}</Text>
-        </TouchableOpacity>
+
+        {/* Analytics - Left */}
         <TouchableOpacity style={styles.footerActionButton} onPress={() => setShowAnalyticsModal(true)}>
-          <View style={[styles.footerActionIcon, { backgroundColor: '#8B5CF6' }]}>
+          <View style={[styles.footerActionIcon, { backgroundColor: '#7C3AED' }]}>
             <Ionicons name="bar-chart-outline" size={20} color="#fff" />
           </View>
-          <Text style={styles.footerActionText}>{t('analytics')}</Text>
+          <Text style={[
+            styles.footerActionText,
+            poppinsLoaded && { fontFamily: 'Poppins_600SemiBold' }
+          ]}>Analytics</Text>
         </TouchableOpacity>
+
+        {/* Scan & Pay - Center raised FAB */}
+        <TouchableOpacity style={styles.footerScanFab} onPress={handleScanPay}>
+          <View style={styles.footerScanFabIcon}>
+            <Ionicons name="scan-outline" size={30} color="#fff" />
+          </View>
+          <Text style={[
+            styles.footerActionText,
+            { color: '#059669' },
+            poppinsLoaded && { fontFamily: 'Poppins_700Bold' }
+          ]}>{t('scanPay')}</Text>
+        </TouchableOpacity>
+
+        {/* Support - Right */}
         <TouchableOpacity style={styles.footerActionButton} onPress={() => setShowSmartyModal(true)}>
           <View style={[styles.footerActionIcon, { backgroundColor: '#4F46E5' }]}>
             <Ionicons name="headset" size={20} color="#fff" />
           </View>
-          <Text style={styles.footerActionText}>Support</Text>
+          <Text style={[
+            styles.footerActionText,
+            poppinsLoaded && { fontFamily: 'Poppins_600SemiBold' }
+          ]}>Support</Text>
         </TouchableOpacity>
+
       </View>
 
       {/* ADD EXPENSE MODAL */}
@@ -4213,39 +4244,70 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
 
-  // Footer Actions
+  // Footer Actions — fixed floating transparent blur bar
   footerActions: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     justifyContent: 'space-around',
-    backgroundColor: '#fff',
-    paddingVertical: 12,
+    alignItems: 'flex-end',
+    paddingTop: 10,
     paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderTopColor: '#F0F4FF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    paddingBottom: Platform.OS === 'ios' ? 30 : 16,
+    backgroundColor: 'transparent',
+    borderTopWidth: 0,
+  },
+  footerScanFab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  footerScanFabIcon: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    backgroundColor: '#10B981',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 6,
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.50,
+    shadowRadius: 12,
+    elevation: 10,
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.6)',
   },
   footerActionButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
+    paddingBottom: 4,
   },
   footerActionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.20,
+    shadowRadius: 6,
+    elevation: 4,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.5)',
   },
   footerActionText: {
     fontSize: 11,
-    fontWeight: '500',
-    color: '#64748B',
+    fontWeight: '600',
+    color: '#1F2937',
     textAlign: 'center',
+    letterSpacing: 0.3,
   },
   smartyHeaderButton: {
     flexDirection: 'row',
