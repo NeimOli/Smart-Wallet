@@ -19,7 +19,19 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState('all'); // all, income, expense, micro
+  const [filter, setFilter] = useState(route?.params?.initialFilter || route?.params?.filter || 'all'); // all, income, expense, micro
+  const [selectedMicroRange, setSelectedMicroRange] = useState(route?.params?.microRange || 'all');
+
+  // Micro expense price range categories (up to 1,000 Rs)
+  const MICRO_PRICE_RANGES = [
+    { id: 'all', label: 'All', fullLabel: 'All (≤ रू1,000)', min: 0, max: 1000, icon: '✨' },
+    { id: '5_20', label: 'रू5 - रू20', fullLabel: 'रू5 to रू20', min: 0, max: 20, icon: '🪙' },
+    { id: '20_50', label: 'रू20 - रू50', fullLabel: 'रू20 to रू50', min: 20, max: 50, icon: '☕' },
+    { id: '50_100', label: 'रू50 - रू100', fullLabel: 'रू50 to रू100', min: 50, max: 100, icon: '🍪' },
+    { id: '100_200', label: 'रू100 - रू200', fullLabel: 'रू100 to रू200', min: 100, max: 200, icon: '🥪' },
+    { id: '200_500', label: 'रू200 - रू500', fullLabel: 'रू200 to रू500', min: 200, max: 500, icon: '🍔' },
+    { id: '500_1000', label: 'रू500 - रू1,000', fullLabel: 'रू500 to रू1,000', min: 500, max: 1000, icon: '🍽️' },
+  ];
 
   // Get user ID from route params or auth
   const getUserId = () => {
@@ -70,9 +82,15 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       loadTransactions();
+      if (route?.params?.initialFilter) {
+        setFilter(route.params.initialFilter);
+      }
+      if (route?.params?.microRange) {
+        setSelectedMicroRange(route.params.microRange);
+      }
     });
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, route?.params]);
 
   const loadTransactions = async () => {
     try {
@@ -170,20 +188,48 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     );
   };
 
-  // Helper to determine if an expense qualifies as a micro expense
+  // Helper to determine if an expense qualifies as a micro expense (up to 1,000 NPR)
   const isMicroExpense = (t) => {
     if (t.type !== 'expense') return false;
-    if (t.isMicro === true) return true;
-    if (microCategories.some(cat => cat.id === t.category)) return true;
     const amt = parseFloat(t.amount || 0);
-    // Any expense <= 500 NPR is considered a micro-expense
-    return amt > 0 && amt <= 500;
+    // Any expense <= 1000 NPR is considered a micro-expense
+    if (amt > 0 && amt <= 1000) return true;
+    if (t.isMicro === true && amt <= 1000) return true;
+    if (microCategories.some(cat => cat.id === t.category) && amt <= 1000) return true;
+    return false;
+  };
+
+  // Helper to check if an expense matches a specific micro range
+  const matchesMicroRange = (t, rangeId) => {
+    if (!isMicroExpense(t)) return false;
+    if (rangeId === 'all') return true;
+    const range = MICRO_PRICE_RANGES.find(r => r.id === rangeId);
+    if (!range) return true;
+    const amt = parseFloat(t.amount || 0);
+    return amt >= range.min && amt <= range.max;
+  };
+
+  // Count how many transactions fall into a micro price range
+  const getMicroCategoryCount = (rangeId) => {
+    return transactions.filter(t => matchesMicroRange(t, rangeId)).length;
+  };
+
+  // Helper to determine badge color and label for an amount
+  const getMicroRangeForAmount = (amount) => {
+    const amt = parseFloat(amount || 0);
+    if (amt <= 0 || amt > 1000) return null;
+    if (amt <= 20) return { label: 'रू5 - रू20', color: '#059669', bg: '#D1FAE5' };
+    if (amt <= 50) return { label: 'रू20 - रू50', color: '#2563EB', bg: '#DBEAFE' };
+    if (amt <= 100) return { label: 'रू50 - रू100', color: '#D97706', bg: '#FEF3C7' };
+    if (amt <= 200) return { label: 'रू100 - रू200', color: '#7C3AED', bg: '#EDE9FE' };
+    if (amt <= 500) return { label: 'रू200 - रू500', color: '#DB2777', bg: '#FCE7F3' };
+    return { label: 'रू500 - रू1,000', color: '#4F46E5', bg: '#E0E7FF' };
   };
 
   const getFilteredTransactions = () => {
     if (filter === 'all') return transactions;
     if (filter === 'micro') {
-      return transactions.filter(isMicroExpense);
+      return transactions.filter(t => matchesMicroRange(t, selectedMicroRange));
     }
     return transactions.filter(t => t.type === filter);
   };
@@ -196,7 +242,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
 
   const getMicroExpensesTotal = () => {
     return transactions
-      .filter(isMicroExpense)
+      .filter(t => matchesMicroRange(t, selectedMicroRange))
       .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
   };
 
@@ -278,28 +324,103 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         </TouchableOpacity>
       </View>
 
+      {/* Micro Expense Price Range Categories (Only when Micro tab is active) */}
+      {filter === 'micro' && (
+        <View style={styles.microCategorySection}>
+          <View style={styles.microCategoryHeader}>
+            <View style={styles.microHeaderTitleWrap}>
+              <Text style={styles.microCategoryTitle}>
+                🏷️ {t('micro')} Categories (Up to रू1,000)
+              </Text>
+              <Text style={styles.microCategorySubtitle}>
+                Select a price tier to filter expenses
+              </Text>
+            </View>
+            {selectedMicroRange !== 'all' && (
+              <TouchableOpacity
+                style={styles.showAllPill}
+                onPress={() => setSelectedMicroRange('all')}
+              >
+                <Text style={styles.showAllPillText}>Show All</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.microCategoryScroll}
+          >
+            {MICRO_PRICE_RANGES.map((range) => {
+              const count = getMicroCategoryCount(range.id);
+              const isSelected = selectedMicroRange === range.id;
+              return (
+                <TouchableOpacity
+                  key={range.id}
+                  style={[
+                    styles.microRangeChip,
+                    isSelected && styles.microRangeChipSelected
+                  ]}
+                  onPress={() => setSelectedMicroRange(prev => prev === range.id ? 'all' : range.id)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.microRangeIcon}>{range.icon}</Text>
+                  <Text
+                    style={[
+                      styles.microRangeText,
+                      isSelected && styles.microRangeTextSelected
+                    ]}
+                  >
+                    {range.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.microRangeCountBadge,
+                      isSelected && styles.microRangeCountBadgeSelected
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.microRangeCountText,
+                        isSelected && styles.microRangeCountTextSelected
+                      ]}
+                    >
+                      {count}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
       {/* Summary Cards */}
       <View style={styles.summaryContainer}>
         {(() => {
           const filtered = getFilteredTransactions();
-          const microTotal = getMicroExpensesTotal();
-          const microAvg = filtered.length > 0 ? (microTotal / filtered.length).toFixed(2) : '0.00';
+          const allMicroExpenses = transactions.filter(isMicroExpense);
+          const currentMicroList = filter === 'micro' ? filtered : allMicroExpenses;
+          const currentMicroTotal = currentMicroList.reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+          const microAvg = currentMicroList.length > 0 ? (currentMicroTotal / currentMicroList.length).toFixed(2) : '0.00';
+          const selectedRangeObj = MICRO_PRICE_RANGES.find(r => r.id === selectedMicroRange);
+          const rangeLabel = filter === 'micro' && selectedMicroRange !== 'all' ? ` (${selectedRangeObj?.label})` : '';
+
           return (
             <>
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>
-                  {filter === 'micro' ? t('microTotal') : t('totalIncome')}
+                <Text style={styles.summaryLabel} numberOfLines={1}>
+                  {filter === 'micro' ? `${t('microTotal')}${rangeLabel}` : t('totalIncome')}
                 </Text>
                 <Text style={[
                   styles.summaryValue,
                   filter === 'micro' ? styles.summaryValueNegative : styles.summaryValuePositive
                 ]}>
                   {filter === 'micro' ? '-रू' : '+रू'}
-                  {(filter === 'micro' ? microTotal : getTotalByType('income')).toFixed(2)}
+                  {(filter === 'micro' ? currentMicroTotal : getTotalByType('income')).toFixed(2)}
                 </Text>
               </View>
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>
+                <Text style={styles.summaryLabel} numberOfLines={1}>
                   {filter === 'micro' ? t('noOfItems') : t('totalExpenses')}
                 </Text>
                 <Text style={[
@@ -313,7 +434,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                 </Text>
               </View>
               <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>
+                <Text style={styles.summaryLabel} numberOfLines={1}>
                   {filter === 'micro' ? t('avgPerItem') : t('netBalance')}
                 </Text>
                 <Text style={[
@@ -351,14 +472,29 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         ) : getFilteredTransactions().length === 0 ? (
           <View style={styles.emptyState}>
             <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
-            <Text style={styles.emptyStateText}>No transactions found</Text>
+            <Text style={styles.emptyStateText}>
+              {filter === 'micro' && selectedMicroRange !== 'all'
+                ? `No expenses in ${MICRO_PRICE_RANGES.find(r => r.id === selectedMicroRange)?.label}`
+                : 'No transactions found'}
+            </Text>
             <Text style={styles.emptyStateSubtext}>
               {filter === 'all'
                 ? 'Start adding transactions to see them here'
                 : filter === 'micro'
-                ? 'No micro expenses yet (Coffee, Snacks, Parking, etc.)'
+                ? (selectedMicroRange !== 'all'
+                    ? `You don't have any micro expenses in the ${MICRO_PRICE_RANGES.find(r => r.id === selectedMicroRange)?.label} price category yet.`
+                    : 'No micro expenses recorded yet (Coffee, Snacks, Parking, up to रू1,000).')
                 : `No ${filter} transactions found`}
             </Text>
+            {filter === 'micro' && selectedMicroRange !== 'all' && (
+              <TouchableOpacity
+                style={styles.resetFilterButton}
+                onPress={() => setSelectedMicroRange('all')}
+              >
+                <Ionicons name="refresh-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+                <Text style={styles.resetFilterButtonText}>Show All Micro Expenses</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           getFilteredTransactions().map((transaction) => (
@@ -386,10 +522,23 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                   <Text style={styles.transactionDate}>
                     {formatDate(transaction.date)}
                   </Text>
-                  <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(transaction.category) + '20' }]}>
-                    <Text style={[styles.categoryBadgeText, { color: getCategoryColor(transaction.category) }]}>
-                      {getCategoryIcon(transaction.category)} {transaction.category || 'Other'}
-                    </Text>
+                  <View style={styles.badgesRow}>
+                    <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(transaction.category) + '20' }]}>
+                      <Text style={[styles.categoryBadgeText, { color: getCategoryColor(transaction.category) }]}>
+                        {getCategoryIcon(transaction.category)} {transaction.category || 'Other'}
+                      </Text>
+                    </View>
+                    {isMicroExpense(transaction) && (() => {
+                      const rangeBadge = getMicroRangeForAmount(transaction.amount);
+                      if (!rangeBadge) return null;
+                      return (
+                        <View style={[styles.rangeBadge, { backgroundColor: rangeBadge.bg }]}>
+                          <Text style={[styles.rangeBadgeText, { color: rangeBadge.color }]}>
+                            {rangeBadge.label}
+                          </Text>
+                        </View>
+                      );
+                    })()}
                   </View>
                 </View>
               </View>
@@ -591,15 +740,150 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginBottom: 6,
   },
+  badgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
   categoryBadge: {
     alignSelf: 'flex-start',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    marginTop: 2,
   },
   categoryBadgeText: {
     fontSize: 11,
+    fontWeight: '600',
+  },
+  rangeBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  rangeBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  microCategorySection: {
+    backgroundColor: '#fff',
+    marginHorizontal: 20,
+    marginBottom: 16,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#EEF2FF',
+  },
+  microCategoryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  microHeaderTitleWrap: {
+    flex: 1,
+  },
+  microCategoryTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  microCategorySubtitle: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  showAllPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#EEF2FF',
+  },
+  showAllPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#4F46E5',
+  },
+  microCategoryScroll: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  microRangeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3F4F6',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  microRangeChipSelected: {
+    backgroundColor: '#667eea',
+    borderColor: '#5a67d8',
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  microRangeIcon: {
+    fontSize: 14,
+    marginRight: 6,
+  },
+  microRangeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#4B5563',
+    marginRight: 6,
+  },
+  microRangeTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  microRangeCountBadge: {
+    backgroundColor: '#E5E7EB',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  microRangeCountBadgeSelected: {
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  microRangeCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  microRangeCountTextSelected: {
+    color: '#FFFFFF',
+  },
+  resetFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    backgroundColor: '#667eea',
+    borderRadius: 20,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  resetFilterButtonText: {
+    color: '#fff',
+    fontSize: 13,
     fontWeight: '600',
   },
   transactionRight: {

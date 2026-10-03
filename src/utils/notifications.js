@@ -236,7 +236,7 @@ class NotificationService {
     });
   }
 
-  showMicroBudgetAlert(totalMicroSpending, limit = 500) {
+  showMicroBudgetAlert(totalMicroSpending, limit = 1000) {
     const title = '☕ Micro Budget Alert!';
     const body = `You've spent रू${totalMicroSpending.toFixed(2)} on micro expenses (coffee, snacks, etc.) recently! This exceeds your रू${limit} limit.`;
 

@@ -191,6 +191,26 @@ ${transaction.bankName ? `Bank: ${transaction.bankName}` : ''}
             </View>
           </View>
 
+          {transaction.type === 'expense' && parseFloat(transaction.amount || 0) <= 1000 && (() => {
+            const amt = parseFloat(transaction.amount || 0);
+            let range = 'रू500 - रू1,000';
+            if (amt <= 20) range = 'रू5 - रू20';
+            else if (amt <= 50) range = 'रू20 - रू50';
+            else if (amt <= 100) range = 'रू50 - रू100';
+            else if (amt <= 200) range = 'रू100 - रू200';
+            else if (amt <= 500) range = 'रू200 - रू500';
+            return (
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>{t('micro')} Category</Text>
+                <View style={[styles.categoryBadge, { backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#C7D2FE' }]}>
+                  <Text style={[styles.categoryText, { color: '#4F46E5', fontWeight: '700' }]}>
+                    🏷️ {range}
+                  </Text>
+                </View>
+              </View>
+            );
+          })()}
+
           <View style={styles.detailRow}>
             <Text style={styles.detailLabel}>{t('date')}</Text>
             <Text style={styles.detailValue}>

@@ -97,7 +97,7 @@ const DashboardScreen = ({ navigation, route }) => {
   // Analytics states
   const [spendingByCategory, setSpendingByCategory] = useState({});
   const [monthlyBudget, setMonthlyBudget] = useState(1000);
-  const [microBudgetLimit, setMicroBudgetLimit] = useState(500);
+  const [microBudgetLimit, setMicroBudgetLimit] = useState(1000);
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -904,7 +904,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }
 
       const microCategoryIds = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
-      const isMicro = microCategoryIds.includes(category) || numAmount <= (microBudgetLimit || 500);
+      const isMicro = microCategoryIds.includes(category) || numAmount <= (microBudgetLimit || 1000);
 
       const newTx = {
         userId: resolvedUserId,
@@ -1347,7 +1347,7 @@ const DashboardScreen = ({ navigation, route }) => {
       querySnapshot.forEach(doc => {
         const data = doc.data();
         if (new Date(data.date || data.createdAt) >= oneWeekAgo && data.type === 'expense') {
-          const isMicro = data.isMicro === true || microCategoriesList.includes(data.category) || parseFloat(data.amount || 0) <= (microBudgetLimit || 500);
+          const isMicro = data.isMicro === true || microCategoriesList.includes(data.category) || parseFloat(data.amount || 0) <= (microBudgetLimit || 1000);
           if (isMicro) {
             totalMicroSpending += parseFloat(data.amount || 0);
           }
@@ -1420,8 +1420,8 @@ const DashboardScreen = ({ navigation, route }) => {
         ? `Money sent to ${recipientDisplay} (${sendRemarks})`
         : `Money sent via Smart Wallet to ${recipientDisplay} - Phone: ${recipientPhone}`;
 
-      // A transaction qualifies as micro if its amount <= microBudgetLimit (default 500)
-      const isMicro = numAmount <= (microBudgetLimit || 500);
+      // A transaction qualifies as micro if its amount <= microBudgetLimit (default 1000)
+      const isMicro = numAmount <= (microBudgetLimit || 1000);
 
       const newTx = {
         userId: resolvedUserId,
@@ -1754,13 +1754,26 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.transactionsSection}>
           <View style={styles.transactionsHeader}>
             <Text style={styles.sectionTitle}>{t('recentTransactions')}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', {
-              biometricUser: route.params?.biometricUser,
-              userId: getEffectiveUserId(),
-              phoneNumber: getEffectivePhoneNumber()
-            })}>
-              <Text style={styles.seeAllText}>{t('seeAll')}</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                style={styles.microHeaderBadge}
+                onPress={() => navigation.navigate('AllTransactions', {
+                  biometricUser: route.params?.biometricUser,
+                  userId: getEffectiveUserId(),
+                  phoneNumber: getEffectivePhoneNumber(),
+                  initialFilter: 'micro'
+                })}
+              >
+                <Text style={styles.microHeaderBadgeText}>☕ {t('micro')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', {
+                biometricUser: route.params?.biometricUser,
+                userId: getEffectiveUserId(),
+                phoneNumber: getEffectivePhoneNumber()
+              })}>
+                <Text style={styles.seeAllText}>{t('seeAll')}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {expenses.length === 0 ? (
@@ -1820,6 +1833,58 @@ const DashboardScreen = ({ navigation, route }) => {
             </View>
             <Text style={styles.spendingLimit}>Budget: रू5,000</Text>
           </View>
+
+          {/* Micro Expenses Tracker Card */}
+          <TouchableOpacity
+            style={styles.microSpendingCard}
+            onPress={() => navigation.navigate('AllTransactions', {
+              biometricUser: route.params?.biometricUser,
+              userId: getEffectiveUserId(),
+              phoneNumber: getEffectivePhoneNumber(),
+              initialFilter: 'micro'
+            })}
+            activeOpacity={0.85}
+          >
+            <View style={styles.microCardHeader}>
+              <View style={styles.microCardTitleRow}>
+                <View style={styles.microCardIconBadge}>
+                  <Text style={{ fontSize: 18 }}>☕</Text>
+                </View>
+                <View>
+                  <Text style={styles.microCardTitle}>{t('micro')} Expenses (≤ रू1,000)</Text>
+                  <Text style={styles.microCardSub}>Small everyday spending categories</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#667eea" />
+            </View>
+
+            {(() => {
+              const microItems = expenses.filter(e => {
+                if (e.type !== 'expense') return false;
+                const amt = parseFloat(e.amount || 0);
+                return amt > 0 && amt <= (microBudgetLimit || 1000);
+              });
+              const microSum = microItems.reduce((acc, e) => acc + parseFloat(e.amount || 0), 0);
+              return (
+                <View style={styles.microCardStatsRow}>
+                  <View style={styles.microCardStat}>
+                    <Text style={styles.microStatTitle}>Total Spent</Text>
+                    <Text style={styles.microStatValue}>-रू{microSum.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.microCardDivider} />
+                  <View style={styles.microCardStat}>
+                    <Text style={styles.microStatTitle}>Items</Text>
+                    <Text style={styles.microStatValue}>{microItems.length} items</Text>
+                  </View>
+                  <View style={styles.microCardDivider} />
+                  <View style={styles.microCardStat}>
+                    <Text style={styles.microStatTitle}>Tiers</Text>
+                    <Text style={styles.microStatValue}>5 - 1000 रू</Text>
+                  </View>
+                </View>
+              );
+            })()}
+          </TouchableOpacity>
         </View>
       </ScrollView>
 
@@ -4473,6 +4538,90 @@ const styles = StyleSheet.create({
   expenseCategory: {
     fontSize: 14,
     color: '#6B7280',
+  },
+  microHeaderBadge: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  microHeaderBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4F46E5',
+  },
+  microSpendingCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 12,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#EEF2FF',
+  },
+  microCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  microCardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  microCardIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  microCardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  microCardSub: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  microCardStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8F9FF',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  microCardStat: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  microStatTitle: {
+    fontSize: 10,
+    color: '#64748B',
+    marginBottom: 2,
+    fontWeight: '500',
+  },
+  microStatValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  microCardDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: '#E2E8F0',
   },
 });
 
