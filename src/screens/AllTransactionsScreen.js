@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { collection, deleteDoc, doc, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -77,7 +77,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const loadTransactions = async () => {
     try {
       setLoading(true);
-      
+
       let userId = getUserId();
       const phone = route?.params?.phoneNumber;
 
@@ -96,18 +96,18 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           console.warn('AllTransactionsScreen: Failed to resolve userId by phone:', resolveErr);
         }
       }
-      
+
       console.log('AllTransactionsScreen: Loading transactions for user ID:', userId);
-      
+
       if (!userId) {
         console.error('AllTransactionsScreen: No user ID available');
         Alert.alert(
-          'Authentication Error', 
+          'Authentication Error',
           'User not authenticated. Please log in again.',
           [
             { text: 'Cancel', style: 'cancel' },
-            { 
-              text: 'Go to Login', 
+            {
+              text: 'Go to Login',
               onPress: () => navigation.navigate('Login')
             }
           ]
@@ -129,7 +129,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
 
       // Sort client-side (newest first)
       transactionsList.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
-      
+
       console.log('AllTransactionsScreen: Loaded', transactionsList.length, 'transactions');
       setTransactions(transactionsList);
     } catch (error) {
@@ -152,8 +152,8 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       'Are you sure you want to delete this transaction?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete', 
+        {
+          text: 'Delete',
           style: 'destructive',
           onPress: async () => {
             try {
@@ -207,8 +207,8 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton} 
+        <TouchableOpacity
+          style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
           <Ionicons name="arrow-back" size={24} color="#667eea" />
@@ -245,53 +245,57 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Summary Cards */}
-      <View style={styles.summaryContainer}>
-        {(() => {
-          const filtered = getFilteredTransactions();
+      {/* Summary Cards — only visible on 'All' tab */}
+      {filter === 'all' && (
+        <View style={styles.summaryContainer}>
+          <View style={styles.summaryCard}>
+            {/* Income column */}
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconRow}>
+                <View style={[styles.summaryDot, { backgroundColor: '#10B981' }]} />
+                <Text style={styles.summaryLabel} numberOfLines={1}>{t('totalIncome')}</Text>
+              </View>
+              <Text style={[styles.summaryValue, styles.summaryValuePositive]}>
+                +Rs.{getTotalByType('income').toFixed(2)}
+              </Text>
+            </View>
 
-          return (
-            <>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel} numberOfLines={1}>
-                  {t('totalIncome')}
-                </Text>
-                <Text style={[
-                  styles.summaryValue,
-                  styles.summaryValuePositive
-                ]}>
-                  +Rs.
-                  {getTotalByType('income').toFixed(2)}
-                </Text>
+            <View style={styles.summaryDivider} />
+
+            {/* Expenses column */}
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconRow}>
+                <View style={[styles.summaryDot, { backgroundColor: '#EF4444' }]} />
+                <Text style={styles.summaryLabel} numberOfLines={1}>Expenses</Text>
               </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel} numberOfLines={1}>
-                  {t('totalExpenses')}
-                </Text>
-                <Text style={[
-                  styles.summaryValue,
-                  styles.summaryValueNegative
-                ]}>
-                  -Rs.{getTotalByType('expense').toFixed(2)}
-                </Text>
+              <Text style={[styles.summaryValue, styles.summaryValueNegative]}>
+                -Rs.{getTotalByType('expense').toFixed(2)}
+              </Text>
+            </View>
+
+            <View style={styles.summaryDivider} />
+
+            {/* Net Balance column */}
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconRow}>
+                <View style={[styles.summaryDot, {
+                  backgroundColor: (getTotalByType('income') - getTotalByType('expense') >= 0)
+                    ? '#6366F1' : '#F59E0B'
+                }]} />
+                <Text style={styles.summaryLabel} numberOfLines={1}>{t('netBalance')}</Text>
               </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryLabel} numberOfLines={1}>
-                  {t('netBalance')}
-                </Text>
-                <Text style={[
-                  styles.summaryValue,
-                  (getTotalByType('income') - getTotalByType('expense') >= 0
-                      ? styles.summaryValuePositive
-                      : styles.summaryValueNegative)
-                ]}>
-                  Rs.{(getTotalByType('income') - getTotalByType('expense')).toFixed(2)}
-                </Text>
-              </View>
-            </>
-          );
-        })()}
-      </View>
+              <Text style={[
+                styles.summaryValue,
+                (getTotalByType('income') - getTotalByType('expense') >= 0
+                  ? styles.summaryValueNet
+                  : styles.summaryValueNegative)
+              ]}>
+                Rs.{(getTotalByType('income') - getTotalByType('expense')).toFixed(2)}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
 
 
       {/* Transactions List */}
@@ -321,10 +325,10 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           </View>
         ) : (
           getFilteredTransactions().map((transaction) => (
-            <TouchableOpacity 
-              key={transaction.id} 
+            <TouchableOpacity
+              key={transaction.id}
               style={styles.transactionCard}
-              onPress={() => navigation.navigate('TransactionDetails', { 
+              onPress={() => navigation.navigate('TransactionDetails', {
                 transactionId: transaction.id,
                 transactionData: transaction
               })}
@@ -443,30 +447,55 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   summaryContainer: {
-    flexDirection: 'row',
     paddingHorizontal: 20,
     marginBottom: 20,
-    gap: 12,
   },
   summaryCard: {
-    flex: 1,
+    flexDirection: 'row',
     backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 8,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowRadius: 10,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#F0F4FF',
+  },
+  summaryCol: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    gap: 6,
+  },
+  summaryIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  summaryDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  summaryDivider: {
+    width: 1,
+    backgroundColor: '#E5E7EB',
+    marginVertical: 4,
   },
   summaryLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    marginBottom: 4,
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#9CA3AF',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   summaryValue: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.3,
     color: '#1F2937',
   },
   summaryValuePositive: {
@@ -474,6 +503,9 @@ const styles = StyleSheet.create({
   },
   summaryValueNegative: {
     color: '#EF4444',
+  },
+  summaryValueNet: {
+    color: '#6366F1',
   },
   scrollView: {
     flex: 1,
