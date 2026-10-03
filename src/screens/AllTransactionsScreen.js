@@ -303,29 +303,39 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       {filter === 'all' && (
         <View style={styles.summaryContainer}>
           <View style={styles.summaryCard}>
-            {/* Income column */}
-            <View style={styles.summaryCol}>
+            {/* Income column — tappable */}
+            <TouchableOpacity
+              style={styles.summaryCol}
+              activeOpacity={0.7}
+              onPress={() => setFilter('income')}
+            >
               <View style={styles.summaryIconRow}>
                 <View style={[styles.summaryDot, { backgroundColor: '#10B981' }]} />
                 <Text style={styles.summaryLabel} numberOfLines={1}>{t('totalIncome')}</Text>
+                <Ionicons name="chevron-forward" size={10} color="#10B981" />
               </View>
               <Text style={[styles.summaryValue, styles.summaryValuePositive]}>
                 +Rs.{getTotalByType('income').toFixed(2)}
               </Text>
-            </View>
+            </TouchableOpacity>
 
             <View style={styles.summaryDivider} />
 
-            {/* Expenses column */}
-            <View style={styles.summaryCol}>
+            {/* Expenses column — tappable */}
+            <TouchableOpacity
+              style={styles.summaryCol}
+              activeOpacity={0.7}
+              onPress={() => { setFilter('expense'); setRangeFilter(null); }}
+            >
               <View style={styles.summaryIconRow}>
                 <View style={[styles.summaryDot, { backgroundColor: '#EF4444' }]} />
                 <Text style={styles.summaryLabel} numberOfLines={1}>Expenses</Text>
+                <Ionicons name="chevron-forward" size={10} color="#EF4444" />
               </View>
               <Text style={[styles.summaryValue, styles.summaryValueNegative]}>
                 -Rs.{getTotalByType('expense').toFixed(2)}
               </Text>
-            </View>
+            </TouchableOpacity>
 
             <View style={styles.summaryDivider} />
 
