@@ -35,6 +35,7 @@ import { auth, db } from '../firebase/config';
 import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
 import { getTranslator } from '../utils/translations';
+import SmartyChatModal from '../components/SmartyChatModal';
 
 const DashboardScreen = ({ navigation, route }) => {
   const [user, setUser] = useState(null);
@@ -100,6 +101,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
+  const [showSmartyModal, setShowSmartyModal] = useState(false);
 
   // Language states
   const [selectedLanguage, setSelectedLanguage] = useState('nepali');
@@ -1620,9 +1622,20 @@ const DashboardScreen = ({ navigation, route }) => {
               <Text style={styles.greeting}>{getTimeBasedGreeting()},</Text>
               <Text style={styles.userName}>{userProfile?.firstName || 'User'}</Text>
             </View>
-            <TouchableOpacity style={styles.profileButton} onPress={() => setShowProfileModal(true)}>
-              <Ionicons name="person-outline" size={24} color="#667eea" />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                style={styles.smartyHeaderButton}
+                onPress={() => setShowSmartyModal(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="headset" size={16} color="#4F46E5" />
+                <Text style={styles.smartyHeaderButtonText}>Ask Smarty</Text>
+                <View style={styles.onlineDotHeader} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.profileButton} onPress={() => setShowProfileModal(true)}>
+                <Ionicons name="person-outline" size={24} color="#667eea" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -1784,6 +1797,12 @@ const DashboardScreen = ({ navigation, route }) => {
             <Ionicons name="bar-chart-outline" size={20} color="#fff" />
           </View>
           <Text style={styles.footerActionText}>{t('analytics')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.footerActionButton} onPress={() => setShowSmartyModal(true)}>
+          <View style={[styles.footerActionIcon, { backgroundColor: '#4F46E5' }]}>
+            <Ionicons name="headset" size={20} color="#fff" />
+          </View>
+          <Text style={styles.footerActionText}>Support</Text>
         </TouchableOpacity>
       </View>
 
@@ -2953,6 +2972,27 @@ const DashboardScreen = ({ navigation, route }) => {
           )}
         </View>
       </Modal>
+
+      {/* SMARTY AI CHAT SUPPORT MODAL */}
+      <SmartyChatModal
+        visible={showSmartyModal}
+        onClose={() => setShowSmartyModal(false)}
+        userProfile={userProfile}
+        balance={balance}
+        onOpenSendMoney={() => setShowSendMoneyModal(true)}
+        onOpenAddExpense={() => setShowExpenseModal(true)}
+        onOpenAddMoney={() => setShowPaymentModal(true)}
+        onOpenScanner={() => {
+          setScannerMode('scan');
+          setShowScannerModal(true);
+        }}
+        onOpenReceiveQR={() => {
+          setScannerMode('receive');
+          setShowScannerModal(true);
+        }}
+        onViewAnalytics={() => setShowAnalyticsModal(true)}
+        onViewAllTransactions={() => navigation.navigate('AllTransactions')}
+      />
     </View>
   );
 };
@@ -4206,6 +4246,33 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#64748B',
     textAlign: 'center',
+  },
+  smartyHeaderButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#C7D2FE',
+    gap: 6,
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  smartyHeaderButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#4F46E5',
+  },
+  onlineDotHeader: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#10B981',
   },
 
   // Multi-step Send Money Styles
