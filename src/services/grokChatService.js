@@ -377,7 +377,7 @@ Tap the button below to submit your support ticket:`,
  */
 export const findLocalKnowledgeMatch = (query) => {
   const cleanQuery = query.toLowerCase().trim();
-  
+
   for (const item of SMARTWALLET_KNOWLEDGE_BASE) {
     for (const kw of item.keywords) {
       if (cleanQuery.includes(kw)) {
@@ -485,8 +485,8 @@ export const askSmartyAI = async (userMessage, conversationHistory = [], userCon
     }
 
     // Default polite bilingual greeting
-    const isNepaliQuery = /[\u0900-\u097F]/.test(userMessage) || 
-      userMessage.toLowerCase().includes('nepali') || 
+    const isNepaliQuery = /[\u0900-\u097F]/.test(userMessage) ||
+      userMessage.toLowerCase().includes('nepali') ||
       userMessage.toLowerCase().includes('kura');
 
     if (isNepaliQuery) {
