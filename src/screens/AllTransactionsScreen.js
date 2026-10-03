@@ -20,6 +20,16 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState(route?.params?.initialFilter || route?.params?.filter || 'all'); // all, income, expense
+  const [rangeFilter, setRangeFilter] = useState(null); // null = show all expense amounts
+
+  const expenseRanges = [
+    { label: 'Rs.5–50',    min: 5,    max: 50 },
+    { label: 'Rs.50–100',  min: 50,   max: 100 },
+    { label: 'Rs.100–500', min: 100,  max: 500 },
+    { label: 'Rs.500–1K',  min: 500,  max: 1000 },
+    { label: 'Rs.1K–5K',   min: 1000, max: 5000 },
+    { label: 'Rs.5K–10K',  min: 5000, max: 10000 },
+  ];
 
   // Get user ID from route params or auth
   const getUserId = () => {
@@ -172,7 +182,19 @@ const AllTransactionsScreen = ({ navigation, route }) => {
 
   const getFilteredTransactions = () => {
     if (filter === 'all') return transactions;
-    return transactions.filter(t => t.type === filter);
+    const byType = transactions.filter(t => t.type === filter);
+    if (filter === 'expense' && rangeFilter) {
+      return byType.filter(t => {
+        const amt = parseFloat(t.amount || 0);
+        return amt >= rangeFilter.min && amt < rangeFilter.max;
+      });
+    }
+    return byType;
+  };
+
+  const getRangeForAmount = (amount) => {
+    const amt = parseFloat(amount || 0);
+    return expenseRanges.find(r => amt >= r.min && amt < r.max);
   };
 
   const getTotalByType = (type) => {
@@ -237,13 +259,45 @@ const AllTransactionsScreen = ({ navigation, route }) => {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.filterTab, filter === 'expense' && styles.filterTabActive]}
-          onPress={() => setFilter('expense')}
+          onPress={() => { setFilter('expense'); setRangeFilter(null); }}
         >
           <Text style={[styles.filterTabText, filter === 'expense' && styles.filterTabTextActive]}>
-            {t('totalExpenses')}
+            Expenses
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Expense Range Chips — only visible on 'Expenses' tab */}
+      {filter === 'expense' && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.rangeScrollView}
+          contentContainerStyle={styles.rangeScrollContent}
+        >
+          <TouchableOpacity
+            style={[styles.rangeChip, !rangeFilter && styles.rangeChipActive]}
+            onPress={() => setRangeFilter(null)}
+          >
+            <Text style={[styles.rangeChipText, !rangeFilter && styles.rangeChipTextActive]}>All</Text>
+          </TouchableOpacity>
+          {expenseRanges.map((r) => (
+            <TouchableOpacity
+              key={r.label}
+              style={[
+                styles.rangeChip,
+                rangeFilter?.label === r.label && styles.rangeChipActive
+              ]}
+              onPress={() => setRangeFilter(rangeFilter?.label === r.label ? null : r)}
+            >
+              <Text style={[
+                styles.rangeChipText,
+                rangeFilter?.label === r.label && styles.rangeChipTextActive
+              ]}>{r.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
 
       {/* Summary Cards — only visible on 'All' tab */}
       {filter === 'all' && (
@@ -419,7 +473,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#fff',
     marginHorizontal: 20,
-    marginBottom: 20,
+    marginTop: 12,
+    marginBottom: 10,
     borderRadius: 12,
     padding: 4,
     shadowColor: '#000',
@@ -632,6 +687,42 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEE2E2',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  rangeScrollView: {
+    maxHeight: 48,
+    marginHorizontal: 20,
+    marginBottom: 12,
+  },
+  rangeScrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    gap: 8,
+  },
+  rangeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  rangeChipActive: {
+    backgroundColor: '#EF4444',
+    borderColor: '#EF4444',
+  },
+  rangeChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  rangeChipTextActive: {
+    color: '#fff',
   },
 });
 
