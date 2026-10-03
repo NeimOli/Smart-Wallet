@@ -4,30 +4,30 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
-    addDoc,
-    collection,
-    doc,
-    getDoc,
-    getDocs,
-    query,
-    setDoc,
-    updateDoc,
-    where
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Dimensions,
-    Linking,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { LineChart, PieChart } from 'react-native-chart-kit';
 import QRCode from 'react-native-qrcode-svg';
@@ -45,7 +45,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [paymentMethod, setPaymentMethod] = useState('eSewa');
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
-  
+
   // Send money states
   const [sendAmount, setSendAmount] = useState('');
   const [sendRecipient, setSendRecipient] = useState('');
@@ -60,14 +60,14 @@ const DashboardScreen = ({ navigation, route }) => {
   const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
   const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
-  
+
   // Spending alert states
   const [lastAlertDate, setLastAlertDate] = useState(null);
-  
+
   // Device synchronization states
   const [deviceId, setDeviceId] = useState(null);
   const [isFirstTimeDevice, setIsFirstTimeDevice] = useState(false);
-  
+
   // Time-based greeting states
   const [greeting, setGreeting] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -93,7 +93,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [showSendMoneyModal, setShowSendMoneyModal] = useState(false);
   const [scannedData, setScannedData] = useState(null);
   const [scannerMode, setScannerMode] = useState('scan'); // 'scan' or 'receive'
-  
+
   // Analytics states
   const [spendingByCategory, setSpendingByCategory] = useState({});
   const [monthlyBudget, setMonthlyBudget] = useState(1000);
@@ -101,14 +101,14 @@ const DashboardScreen = ({ navigation, route }) => {
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
-  
+
   // Language states
   const [selectedLanguage, setSelectedLanguage] = useState('nepali');
   const [showLanguageDropdown, setShowLanguageDropdown] = useState(false);
-  
+
   // Translation function from shared translations
   const t = getTranslator(selectedLanguage);
-  
+
   // Nepali languages data
   const nepaliLanguages = [
     { code: 'nepali', name: 'नेपाली', englishName: 'Nepali' },
@@ -123,12 +123,36 @@ const DashboardScreen = ({ navigation, route }) => {
     { code: 'rajbanshi', name: 'राजबंशी', englishName: 'Rajbanshi' },
     { code: 'english', name: 'English', englishName: 'English' }
   ];
-  
+
+  // Helper to reliably retrieve current user's ID across all login methods
+  const getEffectiveUserId = () => {
+    return (
+      userProfile?.uid ||
+      user?.uid ||
+      route.params?.userData?.uid ||
+      route.params?.biometricUser?.uid ||
+      auth?.currentUser?.uid ||
+      null
+    );
+  };
+
+  // Helper to reliably retrieve current user's phone number
+  const getEffectivePhoneNumber = () => {
+    return (
+      phoneNumber ||
+      userProfile?.phoneNumber ||
+      user?.phoneNumber ||
+      route.params?.phoneNumber ||
+      route.params?.userData?.phoneNumber ||
+      null
+    );
+  };
+
   // Calculate spending analytics
   const calculateAnalytics = (expensesData = null) => {
     const expensesToAnalyze = expensesData || expenses;
     console.log('Analytics: Calculating analytics with expenses:', expensesToAnalyze?.length || 0);
-    
+
     if (!expensesToAnalyze || expensesToAnalyze.length === 0) {
       console.log('Analytics: No expenses data available');
       return {
@@ -154,11 +178,11 @@ const DashboardScreen = ({ navigation, route }) => {
       const amount = parseFloat(expense.amount) || 0;
       const category = expense.category || 'Other';
       const type = expense.type || 'expense';
-      
+
       if (!categoryTotals[category]) {
         categoryTotals[category] = { spent: 0, count: 0, income: 0 };
       }
-      
+
       if (type === 'expense') {
         categoryTotals[category].spent += amount;
         categoryTotals[category].count++;
@@ -172,17 +196,17 @@ const DashboardScreen = ({ navigation, route }) => {
     });
 
     const budgetUtilization = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
-    
+
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    
+
     const recentExpenses = expensesToAnalyze.filter(expense => {
       const expenseDate = new Date(expense.date);
       return expenseDate >= thirtyDaysAgo && expense.type === 'expense';
     });
-    
-    const averageDailySpending = recentExpenses.length > 0 
-      ? recentExpenses.reduce((sum, expense) => sum + parseFloat(expense.amount || 0), 0) / 30 
+
+    const averageDailySpending = recentExpenses.length > 0
+      ? recentExpenses.reduce((sum, expense) => sum + parseFloat(expense.amount || 0), 0) / 30
       : 0;
 
     const topCategories = Object.entries(categoryTotals)
@@ -197,7 +221,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }));
 
     const spendingTrend = transactionCount > 1 ? 'increasing' : 'stable';
-    
+
     const analyticsData = {
       totalSpent,
       totalIncome,
@@ -209,20 +233,20 @@ const DashboardScreen = ({ navigation, route }) => {
       averageDailySpending,
       transactionCount: expensesToAnalyze.length,
       last7DaysData: {
-        labels: Array.from({length: 7}).map((_, i) => {
+        labels: Array.from({ length: 7 }).map((_, i) => {
           const d = new Date();
           d.setDate(d.getDate() - (6 - i));
           const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
           return days[d.getDay()];
         }),
         datasets: [{
-          data: Array.from({length: 7}).map((_, i) => {
+          data: Array.from({ length: 7 }).map((_, i) => {
             const d = new Date();
             d.setDate(d.getDate() - (6 - i));
-            d.setHours(0,0,0,0);
+            d.setHours(0, 0, 0, 0);
             const nextD = new Date(d);
             nextD.setDate(d.getDate() + 1);
-            
+
             return expensesToAnalyze.filter(exp => {
               if (exp.type !== 'expense') return false;
               const expDate = new Date(exp.date);
@@ -263,6 +287,8 @@ const DashboardScreen = ({ navigation, route }) => {
     { id: 'Entertainment', name: '🎬 Entertainment', color: '#96CEB4' },
     { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
     { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
+    { id: 'Transfer', name: '💸 Transfer', color: '#6366F1' },
+    { id: 'Income', name: '💰 Income', color: '#10B981' },
     { id: 'Other', name: '📦 Other', color: '#B8B8B8' },
     // Micro expense categories
     { id: 'Coffee', name: '☕ Coffee', color: '#8B4513' },
@@ -300,24 +326,28 @@ const DashboardScreen = ({ navigation, route }) => {
       console.log('DashboardScreen: Phone/OTP login detected', route.params.phoneNumber);
       setIsBiometricLogin(false);
       setUser(route.params.userData);
-      
-      // Load user profile using phone number
+      setUserProfile(prev => prev || route.params.userData);
+      setPhoneNumber(route.params.phoneNumber);
+
+      // Load user profile and expenses using phone number
       loadUserProfileByPhone(route.params.phoneNumber);
-      loadExpensesByPhone(route.params.phoneNumber);
-      
+      loadExpenses();
+
       // Check device synchronization
       checkDeviceSync();
-    } 
+    }
     // Check if this is a biometric login
     else if (route.params?.isBiometricLogin && route.params?.phoneNumber && route.params?.userData) {
       console.log('DashboardScreen: Biometric login detected', route.params.phoneNumber);
       setIsBiometricLogin(true);
       setUser(route.params.userData);
-      
-      // Load user profile using phone number
+      setUserProfile(prev => prev || route.params.userData);
+      setPhoneNumber(route.params.phoneNumber);
+
+      // Load user profile and expenses using phone number
       loadUserProfileByPhone(route.params.phoneNumber);
-      loadExpensesByPhone(route.params.phoneNumber);
-      
+      loadExpenses();
+
       // Check device synchronization
       checkDeviceSync();
     }
@@ -326,11 +356,11 @@ const DashboardScreen = ({ navigation, route }) => {
       console.log('DashboardScreen: Biometric login detected (old format)', route.params.biometricUser);
       setIsBiometricLogin(true);
       setUser(route.params.biometricUser);
-      
+
       // Load user profile using biometric user data
       loadUserProfile(route.params.biometricUser);
       loadExpenses(route.params.biometricUser);
-      
+
       // Check device synchronization for biometric login
       checkDeviceSync();
     } else {
@@ -353,19 +383,19 @@ const DashboardScreen = ({ navigation, route }) => {
       // Cleanup subscription on unmount
       return () => unsubscribe();
     }
-    
+
     // Load last spending alert date
     loadLastAlertDate();
-    
+
     // Load budget from storage
     loadBudgetFromStorage();
-    
+
     // Load saved language from storage
     loadLanguageFromStorage();
-    
+
     // Update greeting based on current time
     setGreeting(getTimeBasedGreeting());
-    
+
     // Check biometric support
     checkBiometricSupport();
   }, []);
@@ -392,7 +422,7 @@ const DashboardScreen = ({ navigation, route }) => {
       // Use biometric user data if available, otherwise use Firebase auth
       const userEmail = biometricUser?.email || auth?.currentUser?.email;
       const userId = biometricUser?.uid || auth?.currentUser?.uid;
-      
+
       if (!userEmail) {
         console.log('DashboardScreen: No user email available for profile loading');
         // Create a default profile if no email is available
@@ -408,19 +438,19 @@ const DashboardScreen = ({ navigation, route }) => {
         setUser(biometricUser || auth?.currentUser);
         return;
       }
-      
+
       const usersQuery = query(
         collection(db, 'users'),
         where('email', '==', userEmail)
       );
       const userSnapshot = await getDocs(usersQuery);
-      
+
       if (!userSnapshot.empty) {
         const userData = userSnapshot.docs[0].data();
         const userDoc = userSnapshot.docs[0];
-        
+
         console.log('DashboardScreen: Raw user data:', userData);
-        
+
         // Handle Firebase Timestamp for createdAt
         if (userData.createdAt) {
           if (typeof userData.createdAt.toDate === 'function') {
@@ -436,7 +466,7 @@ const DashboardScreen = ({ navigation, route }) => {
         } else {
           userData.createdAt = new Date().toISOString();
         }
-        
+
         setUserProfile(userData);
         setUser(biometricUser || auth?.currentUser);
       } else {
@@ -460,18 +490,20 @@ const DashboardScreen = ({ navigation, route }) => {
   const loadUserProfileByPhone = async (phoneNumber) => {
     try {
       console.log('DashboardScreen: Loading user profile by phone:', phoneNumber);
-      
+
       const usersQuery = query(
         collection(db, 'users'),
         where('phoneNumber', '==', phoneNumber)
       );
       const userSnapshot = await getDocs(usersQuery);
-      
+
       if (!userSnapshot.empty) {
-        const userData = userSnapshot.docs[0].data();
-        
+        const uDoc = userSnapshot.docs[0];
+        const userData = uDoc.data();
+        userData.uid = userData.uid || uDoc.id;
+
         console.log('DashboardScreen: User profile found by phone:', userData);
-        
+
         // Handle Firebase Timestamp for createdAt
         if (userData.createdAt) {
           if (typeof userData.createdAt.toDate === 'function') {
@@ -487,7 +519,7 @@ const DashboardScreen = ({ navigation, route }) => {
         } else {
           userData.createdAt = new Date().toISOString();
         }
-        
+
         setUserProfile(userData);
         setPhoneNumber(phoneNumber);
         console.log('DashboardScreen: User profile loaded successfully by phone');
@@ -525,22 +557,22 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       const compatible = await LocalAuthentication.hasHardwareAsync();
       console.log('DashboardScreen: Biometric hardware compatible:', compatible);
-      
+
       if (compatible) {
         const enrolled = await LocalAuthentication.isEnrolledAsync();
         console.log('DashboardScreen: Biometric enrolled:', enrolled);
-        
+
         // Get biometric type for better UI
         const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
         console.log('DashboardScreen: Supported biometric types:', supportedTypes);
-        
+
         let type = null;
         if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
           type = 'faceid';
         } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
           type = 'fingerprint';
         }
-        
+
         setBiometricType(type);
         setBiometricSupported(true);
         setBiometricEnrolled(enrolled);
@@ -569,7 +601,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const toggleBiometricLogin = async () => {
     if (!biometricSupported || !biometricEnrolled) {
-      const message = biometricType === 'faceid' 
+      const message = biometricType === 'faceid'
         ? 'Face ID is not available on this device. Please set up Face ID in your device settings.'
         : 'Biometric authentication is not available on this device. Please set up fingerprint in your device settings.';
       Alert.alert('Not Available', message);
@@ -593,10 +625,10 @@ const DashboardScreen = ({ navigation, route }) => {
   const enableBiometricLogin = async () => {
     try {
       // First, verify biometric authentication before enabling
-      const promptMessage = biometricType === 'faceid' 
-        ? 'Look at your device to enable Face ID login' 
+      const promptMessage = biometricType === 'faceid'
+        ? 'Look at your device to enable Face ID login'
         : 'Use your fingerprint to enable biometric login';
-      
+
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
         fallbackLabel: 'Cancel',
@@ -629,8 +661,8 @@ const DashboardScreen = ({ navigation, route }) => {
           ...userProfile,
           biometricLoginEnabled: true,
         });
-        
-        const successMessage = biometricType === 'faceid' 
+
+        const successMessage = biometricType === 'faceid'
           ? 'Face ID login has been enabled for your account'
           : 'Biometric login has been enabled for your account';
         Alert.alert('Success', successMessage);
@@ -662,7 +694,7 @@ const DashboardScreen = ({ navigation, route }) => {
           ...userProfile,
           biometricLoginEnabled: false,
         });
-        
+
         Alert.alert('Success', 'Biometric login has been disabled for your account');
       }
     } catch (error) {
@@ -673,10 +705,10 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const testBiometricAuthentication = async () => {
     try {
-      const promptMessage = biometricType === 'faceid' 
-        ? 'Look at your device to test Face ID' 
+      const promptMessage = biometricType === 'faceid'
+        ? 'Look at your device to test Face ID'
         : 'Use your fingerprint to test biometric authentication';
-      
+
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
         fallbackLabel: 'Cancel',
@@ -686,8 +718,8 @@ const DashboardScreen = ({ navigation, route }) => {
       if (result.success) {
         Alert.alert(
           'Authentication Successful',
-          biometricType === 'faceid' 
-            ? 'Face ID is working correctly! You can use it for login.' 
+          biometricType === 'faceid'
+            ? 'Face ID is working correctly! You can use it for login.'
             : 'Fingerprint authentication is working correctly! You can use it for login.',
           [{ text: 'OK' }]
         );
@@ -704,7 +736,7 @@ const DashboardScreen = ({ navigation, route }) => {
         } else if (result.error === 'lockout') {
           errorMessage = 'Too many failed attempts. Please try again later.';
         }
-        
+
         Alert.alert('Authentication Failed', errorMessage);
       }
     } catch (error) {
@@ -716,40 +748,64 @@ const DashboardScreen = ({ navigation, route }) => {
   const loadExpenses = async (biometricUser = null) => {
     try {
       setLoading(true);
-      
-      // Use biometric user data if available, otherwise use Firebase auth
-      const userEmail = biometricUser?.email || auth?.currentUser?.email;
-      const userId = biometricUser?.uid || auth?.currentUser?.uid;
-      
-      if (!userEmail) {
-        console.log('DashboardScreen: No user email available for loading expenses');
+
+      let userId = biometricUser?.uid || getEffectiveUserId();
+      const phone = getEffectivePhoneNumber();
+
+      // If we don't have userId yet but have phone number, resolve it from users collection
+      if (!userId && phone) {
+        console.log('DashboardScreen: Resolving userId by phone:', phone);
+        try {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', phone)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            const uDoc = userSnapshot.docs[0];
+            const uData = uDoc.data();
+            userId = uData.uid || uDoc.id;
+            if (!userProfile) {
+              setUserProfile({ uid: userId, ...uData });
+            }
+          }
+        } catch (phoneErr) {
+          console.warn('DashboardScreen: Phone resolution error in loadExpenses:', phoneErr);
+        }
+      }
+
+      if (!userId && auth?.currentUser?.uid) {
+        userId = auth.currentUser.uid;
+      }
+
+      if (!userId) {
+        console.log('DashboardScreen: No userId available for loading expenses');
         setLoading(false);
         return;
       }
-      
-      // Temporary workaround: Get all transactions and filter client-side
-      // This avoids the need for a composite index
+
+      console.log('DashboardScreen: Loading transactions for userId:', userId);
       const expensesQuery = query(
         collection(db, 'transactions'),
         where('userId', '==', userId)
       );
       const expenseSnapshot = await getDocs(expensesQuery);
-      
+
       const expensesList = [];
       expenseSnapshot.forEach(doc => {
         expensesList.push({ id: doc.id, ...doc.data() });
       });
-      
+
       // Sort by date on client side (newest first)
-      expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
-      
+      expensesList.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+
       // Calculate and set analytics data
       console.log('DashboardScreen: About to calculate analytics with', expensesList.length, 'transactions');
       const analytics = calculateAnalytics(expensesList);
       console.log('DashboardScreen: Analytics calculated:', analytics);
       setAnalyticsData(analytics);
       setSpendingByCategory(analytics.categoryBreakdown);
-      
+
       // Check budget alerts
       if (budgetAlerts && analytics.budgetUtilization > 80) {
         const today = new Date().toDateString();
@@ -757,7 +813,6 @@ const DashboardScreen = ({ navigation, route }) => {
         if (lastBudgetAlertDate !== today) {
           await AsyncStorage.setItem('lastBudgetAlertDate', today);
           const pct = analytics.budgetUtilization.toFixed(0);
-          // Push notification
           notificationService.showNotification(
             pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
             pct >= 100
@@ -765,7 +820,6 @@ const DashboardScreen = ({ navigation, route }) => {
               : `You've used ${pct}% of your monthly budget (रू${monthlyBudget.toFixed(2)}).`,
             { data: { type: 'budget_alert', utilization: analytics.budgetUtilization } }
           );
-          // In-app alert
           Alert.alert(
             pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
             pct >= 100
@@ -778,9 +832,10 @@ const DashboardScreen = ({ navigation, route }) => {
           );
         }
       }
-      
+
       setExpenses(expensesList);
       setLoading(false);
+      return expensesList;
     } catch (error) {
       console.error('Error loading expenses:', error);
       Alert.alert('Error', 'Failed to load expenses. Please try again.');
@@ -790,87 +845,7 @@ const DashboardScreen = ({ navigation, route }) => {
   };
 
   const loadExpensesByPhone = async (phoneNumber) => {
-    try {
-      setLoading(true);
-      console.log('DashboardScreen: Loading expenses by phone:', phoneNumber);
-      
-      // First, get the user ID from the phone number
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('phoneNumber', '==', phoneNumber)
-      );
-      const userSnapshot = await getDocs(usersQuery);
-      
-      if (userSnapshot.empty) {
-        console.log('DashboardScreen: No user found for phone:', phoneNumber);
-        setExpenses([]);
-        setLoading(false);
-        return;
-      }
-      
-      const userData = userSnapshot.docs[0].data();
-      const userId = userData.uid;
-      
-      console.log('DashboardScreen: Found user ID:', userId, 'for phone:', phoneNumber);
-      
-      // Load expenses by user ID
-      const expensesQuery = query(
-        collection(db, 'transactions'),
-        where('userId', '==', userId)
-      );
-      const expenseSnapshot = await getDocs(expensesQuery);
-      
-      const expensesList = [];
-      expenseSnapshot.forEach(doc => {
-        expensesList.push({ id: doc.id, ...doc.data() });
-      });
-      
-      // Sort by date on client side (newest first)
-      expensesList.sort((a, b) => new Date(b.date) - new Date(a.date));
-      
-      // Calculate and set analytics data
-      console.log('DashboardScreen: About to calculate analytics with', expensesList.length, 'transactions');
-      const analytics = calculateAnalytics(expensesList);
-      console.log('DashboardScreen: Analytics calculated:', analytics);
-      setAnalyticsData(analytics);
-      setSpendingByCategory(analytics.categoryBreakdown);
-      
-      // Check budget alerts
-      if (budgetAlerts && analytics.budgetUtilization > 80) {
-        const today = new Date().toDateString();
-        const lastBudgetAlertDate = await AsyncStorage.getItem('lastBudgetAlertDate');
-        if (lastBudgetAlertDate !== today) {
-          await AsyncStorage.setItem('lastBudgetAlertDate', today);
-          const pct = analytics.budgetUtilization.toFixed(0);
-          notificationService.showNotification(
-            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
-            pct >= 100
-              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
-              : `You've used ${pct}% of your monthly budget (रू${monthlyBudget.toFixed(2)}).`,
-            { data: { type: 'budget_alert', utilization: analytics.budgetUtilization } }
-          );
-          Alert.alert(
-            pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
-            pct >= 100
-              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
-              : `You've used ${pct}% of your monthly budget. Consider adjusting your spending.`,
-            [
-              { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
-              { text: 'OK' }
-            ]
-          );
-        }
-      }
-      
-      setExpenses(expensesList);
-      setLoading(false);
-      console.log('DashboardScreen: Expenses loaded successfully by phone');
-    } catch (error) {
-      console.error('DashboardScreen: Error loading expenses by phone:', error);
-      Alert.alert('Error', 'Failed to load expenses. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    return loadExpenses();
   };
 
   const getBalance = () => {
@@ -903,31 +878,70 @@ const DashboardScreen = ({ navigation, route }) => {
 
     try {
       setLoading(true);
-      await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth?.currentUser?.uid,
+      const numAmount = parseFloat(amount);
+      let resolvedUserId = getEffectiveUserId();
+      const phone = getEffectivePhoneNumber();
+
+      if (!resolvedUserId && phone) {
+        try {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', phone)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            resolvedUserId = userSnapshot.docs[0].data()?.uid || userSnapshot.docs[0].id;
+          }
+        } catch (e) {
+          console.warn('Error resolving user in addExpense:', e);
+        }
+      }
+
+      if (!resolvedUserId) {
+        Alert.alert('Error', 'User account not found. Please log in again.');
+        setLoading(false);
+        return;
+      }
+
+      const microCategoryIds = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
+      const isMicro = microCategoryIds.includes(category) || numAmount <= (microBudgetLimit || 500);
+
+      const newTx = {
+        userId: resolvedUserId,
         description,
-        amount: parseFloat(amount),
+        amount: numAmount,
         category,
         type: 'expense',
+        isMicro: isMicro,
         date: new Date().toISOString(),
         createdAt: new Date()
+      };
+
+      const docRef = await addDoc(collection(db, 'transactions'), newTx);
+      const createdTxWithId = { id: docRef.id, ...newTx };
+
+      // Optimistically update local state immediately so balance & expenses update with zero delay
+      setExpenses(prev => {
+        const updated = [createdTxWithId, ...prev.filter(t => t.id !== docRef.id)];
+        updated.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+        return updated;
       });
 
       // Show notification
-      notificationService.showTransactionNotification('debit', parseFloat(amount), description);
+      notificationService.showTransactionNotification('debit', numAmount, description);
 
       // Reset form
       setDescription('');
       setAmount('');
       setCategory('Food');
       setShowExpenseModal(false);
-      
+
       await loadExpenses();
-      
+
       // Check 2-week spending after adding expense
       await checkTwoWeekSpending();
       await checkMicroBudgetSpending();
-      
+
       Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
       console.error('Error adding expense:', error);
@@ -945,20 +959,45 @@ const DashboardScreen = ({ navigation, route }) => {
 
     try {
       setPaymentProcessing(true);
-      
+
       // Validate required fields based on payment method
       if (paymentMethod === 'eSewa' && !phoneNumber) {
         Alert.alert('Error', 'Please enter your phone number for eSewa payment');
         setPaymentProcessing(false);
         return;
       }
-      
+
       if (paymentMethod === 'Bank' && (!bankName || !bankNumber || !accountName)) {
         Alert.alert('Error', 'Please enter bank details for bank transfer');
         setPaymentProcessing(false);
         return;
       }
-      
+
+      const numAmount = parseFloat(paymentAmount);
+      let resolvedUserId = getEffectiveUserId();
+      const phone = getEffectivePhoneNumber();
+
+      if (!resolvedUserId && phone) {
+        try {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', phone)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            resolvedUserId = userSnapshot.docs[0].data()?.uid || userSnapshot.docs[0].id;
+          }
+        } catch (e) {
+          console.warn('Error resolving user in handlePayment:', e);
+        }
+      }
+
+      if (!resolvedUserId) {
+        Alert.alert('Error', 'User account not found. Please log in again.');
+        setPaymentProcessing(false);
+        return;
+      }
+
       // Create payment description based on method
       let paymentDescription = '';
       if (paymentMethod === 'eSewa') {
@@ -968,11 +1007,11 @@ const DashboardScreen = ({ navigation, route }) => {
       } else {
         paymentDescription = `Money added via ${paymentMethod}`;
       }
-      
-      await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth?.currentUser?.uid,
+
+      const newTx = {
+        userId: resolvedUserId,
         description: paymentDescription,
-        amount: parseFloat(paymentAmount),
+        amount: numAmount,
         type: 'income',
         category: 'Income',
         paymentMethod: paymentMethod,
@@ -981,10 +1020,21 @@ const DashboardScreen = ({ navigation, route }) => {
         bankName: paymentMethod === 'Bank' ? bankName : null,
         bankNumber: paymentMethod === 'Bank' ? bankNumber : null,
         accountName: paymentMethod === 'Bank' ? accountName : null,
+        createdAt: new Date()
+      };
+
+      const docRef = await addDoc(collection(db, 'transactions'), newTx);
+      const createdTxWithId = { id: docRef.id, ...newTx };
+
+      // Optimistically update local state immediately
+      setExpenses(prev => {
+        const updated = [createdTxWithId, ...prev.filter(t => t.id !== docRef.id)];
+        updated.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+        return updated;
       });
 
       // Show notification
-      notificationService.showPaymentSuccess(parseFloat(paymentAmount), paymentMethod);
+      notificationService.showPaymentSuccess(numAmount, paymentMethod);
 
       setPaymentSuccess(true);
       setTimeout(() => {
@@ -1022,13 +1072,13 @@ const DashboardScreen = ({ navigation, route }) => {
       Alert.alert('Error', 'Please enter a valid amount');
       return;
     }
-    
+
     const availableBalance = getTotalIncome() - getTotalExpenses();
     if (parseFloat(sendAmount) > availableBalance) {
       Alert.alert('Insufficient Funds', `You only have रू${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
       return;
     }
-    
+
     setSendStep(3);
   };
 
@@ -1064,7 +1114,7 @@ const DashboardScreen = ({ navigation, route }) => {
       // Add digit
       const currentValue = amountDisplay === '0' ? '' : amountDisplay;
       const newValue = currentValue + value;
-      
+
       // Limit to reasonable amount (max 6 digits for NPR)
       if (newValue.length <= 6) {
         setAmountDisplay(newValue);
@@ -1118,7 +1168,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const getTimeBasedGreeting = () => {
     const now = new Date();
     const hour = now.getHours();
-    
+
     if (hour >= 5 && hour < 12) {
       return t('greeting_morning');
     } else if (hour >= 12 && hour < 17) {
@@ -1141,7 +1191,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const checkDeviceSync = async () => {
     try {
       const userId = userProfile?.uid || (auth?.currentUser?.uid);
-      
+
       if (!userId) {
         console.log('DashboardScreen: No user ID available for device sync');
         return;
@@ -1170,12 +1220,12 @@ const DashboardScreen = ({ navigation, route }) => {
         });
 
         setIsFirstTimeDevice(true);
-        
+
         // Show welcome message for new device
         Alert.alert(
           'New Device Detected',
           'This is a new device. All your data will be synchronized from the cloud.',
-          [{ text: 'OK', onPress: () => {} }]
+          [{ text: 'OK', onPress: () => { } }]
         );
       } else {
         // Existing device - update last active
@@ -1213,58 +1263,61 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       const twoWeeksAgo = new Date();
       twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-      
-      // Get all transactions from last 2 weeks
+
+      const userId = getEffectiveUserId();
+      if (!userId) return;
+
       const transactionsQuery = query(
         collection(db, 'transactions'),
-        where('userId', '==', userProfile?.uid || auth?.currentUser?.uid),
-        where('date', '>=', twoWeeksAgo.toISOString())
+        where('userId', '==', userId)
       );
-      
+
       const querySnapshot = await getDocs(transactionsQuery);
       const recentTransactions = [];
-      
+
       querySnapshot.forEach(doc => {
         const data = doc.data();
-        recentTransactions.push({
-          id: doc.id,
-          ...data
-        });
+        if (new Date(data.date || data.createdAt) >= twoWeeksAgo) {
+          recentTransactions.push({
+            id: doc.id,
+            ...data
+          });
+        }
       });
-      
+
       // Calculate total spending (expenses + send money)
       let totalSpending = 0;
       recentTransactions.forEach(transaction => {
-        if (transaction.type === 'expense' || 
-            (transaction.category === 'Transfer' && transaction.paymentMethod === 'Smart Wallet')) {
-          totalSpending += parseFloat(transaction.amount);
+        if (transaction.type === 'expense' ||
+          (transaction.category === 'Transfer' && transaction.paymentMethod === 'Smart Wallet')) {
+          totalSpending += parseFloat(transaction.amount || 0);
         }
       });
-      
+
       // Check if spending exceeds 5,000 and we haven't alerted recently
       if (totalSpending > 5000) {
         const today = new Date().toDateString();
-        
+
         // Check if we haven't sent alert today
         if (!lastAlertDate || lastAlertDate !== today) {
           // Send notification
           await notificationService.showSpendingAlert(totalSpending);
-          
+
           // Update last alert date
           setLastAlertDate(today);
-          
+
           // Store in AsyncStorage to persist
           try {
             await AsyncStorage.setItem('lastSpendingAlertDate', today);
           } catch (error) {
             console.log('Error storing alert date:', error);
           }
-          
+
           // Show in-app alert
           Alert.alert(
             'Spending Alert',
             `You've spent रू${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`,
-            [{ text: 'OK', onPress: () => {} }]
+            [{ text: 'OK', onPress: () => { } }]
           );
         }
       }
@@ -1277,35 +1330,40 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       const oneWeekAgo = new Date();
       oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-      
+
+      const userId = getEffectiveUserId();
+      if (!userId) return;
+
       const transactionsQuery = query(
         collection(db, 'transactions'),
-        where('userId', '==', userProfile?.uid || auth?.currentUser?.uid),
-        where('date', '>=', oneWeekAgo.toISOString())
+        where('userId', '==', userId)
       );
-      
+
       const querySnapshot = await getDocs(transactionsQuery);
       let totalMicroSpending = 0;
-      
-      const microCategories = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
-      
+
+      const microCategoriesList = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
+
       querySnapshot.forEach(doc => {
         const data = doc.data();
-        if (data.type === 'expense' && microCategories.includes(data.category)) {
-          totalMicroSpending += parseFloat(data.amount || 0);
+        if (new Date(data.date || data.createdAt) >= oneWeekAgo && data.type === 'expense') {
+          const isMicro = data.isMicro === true || microCategoriesList.includes(data.category) || parseFloat(data.amount || 0) <= (microBudgetLimit || 500);
+          if (isMicro) {
+            totalMicroSpending += parseFloat(data.amount || 0);
+          }
         }
       });
-      
+
       if (!budgetAlerts) return;
 
       if (totalMicroSpending > microBudgetLimit) {
         const today = new Date().toDateString();
         const lastMicroAlertDate = await AsyncStorage.getItem('lastMicroAlertDate');
-        
+
         if (lastMicroAlertDate !== today) {
           await notificationService.showMicroBudgetAlert(totalMicroSpending, microBudgetLimit);
           await AsyncStorage.setItem('lastMicroAlertDate', today);
-          
+
           Alert.alert(
             '☕ Micro Budget Alert',
             `You've spent रू${totalMicroSpending.toFixed(2)} on small expenses this week! Your limit is रू${microBudgetLimit.toFixed(2)}.`,
@@ -1332,26 +1390,68 @@ const DashboardScreen = ({ navigation, route }) => {
         return;
       }
 
-      // Create transaction record for sent money
-      const sendDescription = `Money sent via Smart Wallet to ${sendRecipient} - Phone: ${recipientPhone}`;
+      const numAmount = parseFloat(sendAmount);
+      let resolvedUserId = getEffectiveUserId();
+      const phone = getEffectivePhoneNumber();
 
-      await addDoc(collection(db, 'transactions'), {
-        userId: userProfile?.uid || auth?.currentUser?.uid,
+      if (!resolvedUserId && phone) {
+        try {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', phone)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            resolvedUserId = userSnapshot.docs[0].data()?.uid || userSnapshot.docs[0].id;
+          }
+        } catch (e) {
+          console.warn('Error resolving user in handleSendMoney:', e);
+        }
+      }
+
+      if (!resolvedUserId) {
+        Alert.alert('Error', 'User account not found. Please log in again.');
+        setSendProcessing(false);
+        return;
+      }
+
+      const recipientDisplay = sendRecipient || recipientPhone;
+      const sendDescription = sendRemarks
+        ? `Money sent to ${recipientDisplay} (${sendRemarks})`
+        : `Money sent via Smart Wallet to ${recipientDisplay} - Phone: ${recipientPhone}`;
+
+      // A transaction qualifies as micro if its amount <= microBudgetLimit (default 500)
+      const isMicro = numAmount <= (microBudgetLimit || 500);
+
+      const newTx = {
+        userId: resolvedUserId,
         description: sendDescription,
-        amount: parseFloat(sendAmount),
+        amount: numAmount,
         type: 'expense',
         category: 'Transfer',
         paymentMethod: 'Smart Wallet',
         date: new Date().toISOString(),
-        recipient: sendRecipient,
+        recipient: recipientDisplay,
         recipientPhone: recipientPhone,
-        purpose: sendPurpose,
-        remarks: sendRemarks,
+        purpose: sendPurpose || 'transfer',
+        remarks: sendRemarks || '',
+        isMicro: isMicro,
         createdAt: new Date()
+      };
+
+      const docRef = await addDoc(collection(db, 'transactions'), newTx);
+      const createdTxWithId = { id: docRef.id, ...newTx };
+
+      // Optimistically update local expenses state immediately:
+      // This guarantees the Total Balance deducts and Total Expenses increases instantly in UI!
+      setExpenses(prev => {
+        const updated = [createdTxWithId, ...prev.filter(t => t.id !== docRef.id)];
+        updated.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+        return updated;
       });
 
       // Show success notification
-      notificationService.showTransactionNotification('debit', parseFloat(sendAmount), sendDescription);
+      notificationService.showTransactionNotification('debit', numAmount, sendDescription);
 
       setSendSuccess(true);
       setTimeout(() => {
@@ -1369,16 +1469,17 @@ const DashboardScreen = ({ navigation, route }) => {
         setSendRemarks('');
         setShowPurposeDropdown(false);
       }, 2000);
-      
+
       await loadExpenses();
-      
+
       // Check 2-week spending after transaction
       await checkTwoWeekSpending();
-      
+      await checkMicroBudgetSpending();
+
       // Trigger auto-refresh after task completion
       triggerAutoRefresh();
-      
-      Alert.alert('Success', `रू${sendAmount} sent successfully to ${sendRecipient}`);
+
+      Alert.alert('Success', `रू${numAmount.toFixed(2)} sent successfully to ${recipientDisplay}`);
     } catch (error) {
       console.error('Error sending money:', error);
       Alert.alert('Error', 'Failed to send money. Please try again.');
@@ -1532,15 +1633,15 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       // Update local state immediately
       setSelectedLanguage(language);
-      
+
       // Save to AsyncStorage for persistence
       await AsyncStorage.setItem('selectedLanguage', language);
-      
+
       // Update local state
       if (userProfile) {
         setUserProfile(prev => prev ? ({ ...prev, language }) : prev);
       }
-      
+
       // Update in Firestore safely if available (works for phone auth and email auth)
       try {
         if (userProfile?.phoneNumber) {
@@ -1571,7 +1672,7 @@ const DashboardScreen = ({ navigation, route }) => {
       } catch (dbError) {
         console.warn('DashboardScreen: Firestore language sync failed:', dbError);
       }
-      
+
       const langObj = nepaliLanguages.find(lang => lang.code === language);
       const translator = getTranslator(language);
       Alert.alert(
@@ -1653,14 +1754,15 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.transactionsSection}>
           <View style={styles.transactionsHeader}>
             <Text style={styles.sectionTitle}>{t('recentTransactions')}</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', { 
+            <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', {
               biometricUser: route.params?.biometricUser,
-              userId: userProfile?.uid || auth?.currentUser?.uid
+              userId: getEffectiveUserId(),
+              phoneNumber: getEffectivePhoneNumber()
             })}>
               <Text style={styles.seeAllText}>{t('seeAll')}</Text>
             </TouchableOpacity>
           </View>
-          
+
           {expenses.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="receipt-outline" size={48} color="#E5E7EB" />
@@ -1751,7 +1853,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
-          
+
           <ScrollView style={styles.modalContent}>
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Smart Paste (iOS/Bank SMS)</Text>
@@ -1766,7 +1868,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   if (amountMatch && amountMatch[1]) {
                     setAmount(amountMatch[1].replace(/,/g, ''));
                   }
-                  
+
                   const lower = text.toLowerCase();
                   if (lower.includes('coffee') || lower.includes('cafe')) setCategory('Coffee');
                   else if (lower.includes('mart') || lower.includes('store')) setCategory('Shopping');
@@ -1774,7 +1876,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   else if (lower.includes('restaurant') || lower.includes('food') || lower.includes('burger')) setCategory('Food');
                   else if (lower.includes('parking')) setCategory('Parking');
                   else if (lower.includes('ntc') || lower.includes('ncell') || lower.includes('recharge')) setCategory('Phone');
-                  
+
                   // Try to find recipient/merchant name (simple heuristic)
                   setDescription('Auto-filled from SMS');
                 }}
@@ -1791,7 +1893,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 placeholderTextColor="#999"
               />
             </View>
-            
+
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Amount</Text>
               <TextInput
@@ -1803,7 +1905,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 placeholderTextColor="#999"
               />
             </View>
-            
+
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -1821,7 +1923,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 ))}
               </ScrollView>
             </View>
-            
+
             <TouchableOpacity style={styles.submitButton} onPress={addExpense} disabled={loading}>
               <Text style={styles.submitButtonText}>Add Expense</Text>
             </TouchableOpacity>
@@ -1843,7 +1945,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
-          
+
           {paymentSuccess ? (
             <View style={styles.successContainer}>
               <Ionicons name="checkmark-circle" size={80} color="#10B981" />
@@ -1863,7 +1965,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   placeholderTextColor="#999"
                 />
               </View>
-              
+
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Payment Method</Text>
                 {paymentMethods.map((method) => (
@@ -1883,12 +1985,12 @@ const DashboardScreen = ({ navigation, route }) => {
                   </TouchableOpacity>
                 ))}
               </View>
-              
+
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>
                   {paymentMethod === 'eSewa' ? 'Phone Number' : paymentMethod === 'Bank' ? 'Bank Details' : 'Note (Optional)'}
                 </Text>
-                
+
                 {paymentMethod === 'eSewa' ? (
                   <TextInput
                     style={styles.input}
@@ -1936,9 +2038,9 @@ const DashboardScreen = ({ navigation, route }) => {
                   />
                 )}
               </View>
-              <TouchableOpacity 
-                style={styles.submitButton} 
-                onPress={handlePayment} 
+              <TouchableOpacity
+                style={styles.submitButton}
+                onPress={handlePayment}
                 disabled={paymentProcessing || !paymentAmount}
               >
                 <Text style={styles.submitButtonText}>
@@ -1967,7 +2069,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 }}
                 onBarcodeScanned={scannedData ? undefined : handleBarcodeScanned}
               />
-              
+
               <View style={styles.scannerOverlay}>
                 <View style={styles.scannerHeader}>
                   <TouchableOpacity style={styles.scannerCloseButton} onPress={closeScanner}>
@@ -1976,21 +2078,21 @@ const DashboardScreen = ({ navigation, route }) => {
                   <Text style={styles.scannerTitle}>Scan QR Code</Text>
                   <View style={styles.scannerPlaceholder} />
                 </View>
-                
+
                 <View style={styles.scannerFrame}>
                   <View style={styles.scannerCorner} />
                   <View style={[styles.scannerCorner, { transform: [{ rotate: '90deg' }], right: 0, left: undefined }]} />
                   <View style={[styles.scannerCorner, { transform: [{ rotate: '180deg' }], bottom: 0, top: undefined }]} />
                   <View style={[styles.scannerCorner, { transform: [{ rotate: '270deg' }], bottom: 0, right: 0, left: undefined, top: undefined }]} />
                 </View>
-                
+
                 <View style={styles.scannerBottomSection}>
                   <Text style={styles.scannerInstruction}>
                     Position QR code within the frame to scan
                   </Text>
-                  
-                  <TouchableOpacity 
-                    style={styles.scannerModeButton} 
+
+                  <TouchableOpacity
+                    style={styles.scannerModeButton}
                     onPress={() => {
                       generateUserQRData();
                       setScannerMode('receive');
@@ -2011,7 +2113,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.scannerTitle}>Receive Payment</Text>
                 <View style={styles.scannerPlaceholder} />
               </View>
-              
+
               <View style={styles.receiveContent}>
                 <View style={styles.qrCodeContainer}>
                   <View style={styles.qrCodeDisplay}>
@@ -2030,16 +2132,16 @@ const DashboardScreen = ({ navigation, route }) => {
                     </Text>
                   </View>
                 </View>
-                
+
                 <View style={styles.receiveInfo}>
                   <Text style={styles.receiveTitle}>Share your QR code</Text>
                   <Text style={styles.receiveDescription}>
                     Show this QR code to someone to receive money directly to your Smart Wallet
                   </Text>
                 </View>
-                
-                <TouchableOpacity 
-                  style={styles.scannerModeButton} 
+
+                <TouchableOpacity
+                  style={styles.scannerModeButton}
                   onPress={() => setScannerMode('scan')}
                 >
                   <Ionicons name="camera-outline" size={20} color="#fff" />
@@ -2065,7 +2167,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
-          
+
           <ScrollView style={styles.modalContent}>
             {/* Profile Header */}
             <View style={styles.profileHeader}>
@@ -2081,47 +2183,47 @@ const DashboardScreen = ({ navigation, route }) => {
             {/* Profile Information */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>{t('accountInformation')}</Text>
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('firstName')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.firstName || 'Not set'}</Text>
               </View>
-              
+
               {userProfile?.middleName && userProfile.middleName.trim() !== '' && (
                 <View style={styles.profileInfoItem}>
                   <Text style={styles.profileInfoLabel}>{t('middleName')}</Text>
                   <Text style={styles.profileInfoValue}>{userProfile.middleName}</Text>
                 </View>
               )}
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('lastName')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.lastName || 'Not set'}</Text>
               </View>
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('email')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.email || 'Not set'}</Text>
               </View>
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('phoneNumber')}</Text>
                 <Text style={styles.profileInfoValue}>{userProfile?.phoneNumber || 'Not set'}</Text>
               </View>
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('memberSince')}</Text>
                 <Text style={styles.profileInfoValue}>
                   {(() => {
                     console.log('DashboardScreen: Rendering Member Since - userProfile:', userProfile);
                     console.log('DashboardScreen: createdAt value:', userProfile?.createdAt);
-                    
+
                     if (userProfile?.createdAt) {
                       try {
                         const date = new Date(userProfile.createdAt);
                         console.log('DashboardScreen: Created date object:', date);
                         console.log('DashboardScreen: Is valid date:', !isNaN(date.getTime()));
-                        
+
                         if (!isNaN(date.getTime())) {
                           const formatted = date.toLocaleDateString('en-US', {
                             year: 'numeric',
@@ -2150,26 +2252,26 @@ const DashboardScreen = ({ navigation, route }) => {
             {/* Language Settings */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>{t('languageSettings')}</Text>
-              
+
               <View style={styles.profileInfoItem}>
                 <Text style={styles.profileInfoLabel}>{t('preferredLanguage')}</Text>
-                <TouchableOpacity 
+                <TouchableOpacity
                   style={styles.languageDropdown}
                   onPress={() => setShowLanguageDropdown(!showLanguageDropdown)}
                 >
                   <Text style={styles.languageDropdownText}>
                     {nepaliLanguages.find(lang => lang.code === selectedLanguage)?.name || 'नेपाली'}
                   </Text>
-                  <Ionicons 
-                    name={showLanguageDropdown ? 'chevron-up' : 'chevron-down'} 
-                    size={16} 
-                    color="#667eea" 
+                  <Ionicons
+                    name={showLanguageDropdown ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color="#667eea"
                   />
                 </TouchableOpacity>
-                
+
                 {showLanguageDropdown && (
                   <View style={styles.languageDropdownList}>
-                    <ScrollView style={{maxHeight: 200}} nestedScrollEnabled={true}>
+                    <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled={true}>
                       {nepaliLanguages.map((language) => (
                         <TouchableOpacity
                           key={language.code}
@@ -2223,18 +2325,18 @@ const DashboardScreen = ({ navigation, route }) => {
                   {/* Biometric Type Info */}
                   <View style={styles.biometricTypeInfo}>
                     <View style={styles.biometricTypeBadge}>
-                      <Ionicons 
-                        name={biometricType === 'faceid' ? "face-id" : "finger-print"} 
-                        size={20} 
-                        color="#667eea" 
+                      <Ionicons
+                        name={biometricType === 'faceid' ? "face-id" : "finger-print"}
+                        size={20}
+                        color="#667eea"
                       />
                       <Text style={styles.biometricTypeBadgeText}>
                         {biometricType === 'faceid' ? 'Face ID' : 'Fingerprint'}
                       </Text>
                     </View>
                     <Text style={styles.biometricTypeDescription}>
-                      {biometricType === 'faceid' 
-                        ? 'Use your face to securely sign in to Smart Wallet' 
+                      {biometricType === 'faceid'
+                        ? 'Use your face to securely sign in to Smart Wallet'
                         : 'Use your fingerprint to securely sign in to Smart Wallet'}
                     </Text>
                   </View>
@@ -2249,7 +2351,7 @@ const DashboardScreen = ({ navigation, route }) => {
                       />
                       <View style={{ marginLeft: 12 }}>
                         <Text style={styles.biometricRowTitle}>
-                          {biometricEnabled 
+                          {biometricEnabled
                             ? (biometricType === 'faceid' ? 'Face ID Login Enabled' : 'Biometric Login Enabled')
                             : (biometricType === 'faceid' ? 'Face ID Login Disabled' : 'Biometric Login Disabled')}
                         </Text>
@@ -2277,7 +2379,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
                   {/* Test Biometric Button */}
                   {biometricEnabled && (
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.testBiometricButton}
                       onPress={testBiometricAuthentication}
                     >
@@ -2302,7 +2404,7 @@ const DashboardScreen = ({ navigation, route }) => {
             {/* Account Stats */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>{t('accountStatistics')}</Text>
-              
+
               <View style={styles.statsGrid}>
                 <View style={styles.statCard}>
                   <Text style={styles.statNumber}>{expenses.length}</Text>
@@ -2342,7 +2444,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
-          
+
           <ScrollView style={styles.modalContent}>
             {analyticsData ? (
               <>
@@ -2372,15 +2474,15 @@ const DashboardScreen = ({ navigation, route }) => {
                   <Text style={styles.analyticsSectionTitle}>Budget Utilization</Text>
                   <View style={styles.budgetContainer}>
                     <View style={styles.budgetBar}>
-                      <View 
+                      <View
                         style={[
-                          styles.budgetFill, 
-                          { 
+                          styles.budgetFill,
+                          {
                             width: `${Math.min(analyticsData.budgetUtilization, 100)}%`,
-                            backgroundColor: analyticsData.budgetUtilization > 80 ? '#EF4444' : 
-                                             analyticsData.budgetUtilization > 60 ? '#F59E0B' : '#10B981'
+                            backgroundColor: analyticsData.budgetUtilization > 80 ? '#EF4444' :
+                              analyticsData.budgetUtilization > 60 ? '#F59E0B' : '#10B981'
                           }
-                        ]} 
+                        ]}
                       />
                     </View>
                     <Text style={styles.budgetText}>
@@ -2392,7 +2494,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 {/* Top Categories */}
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSectionTitle}>Top Spending Categories</Text>
-                  
+
                   {analyticsData.topCategories.length > 0 ? (
                     <>
                       <PieChart
@@ -2439,7 +2541,7 @@ const DashboardScreen = ({ navigation, route }) => {
                     <Text style={styles.noDataText}>No spending data available</Text>
                   )}
                 </View>
-                
+
                 {/* Spending Trend Chart */}
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSectionTitle}>7-Day Spending Trend</Text>
@@ -2487,10 +2589,10 @@ const DashboardScreen = ({ navigation, route }) => {
                           <View style={styles.expenseInfo}>
                             <Text style={styles.expenseDescription}>{expense.description}</Text>
                             <Text style={styles.expenseDate}>
-                              {new Date(expense.date).toLocaleDateString('en-US', { 
-                                month: 'short', 
-                                day: 'numeric', 
-                                year: 'numeric' 
+                              {new Date(expense.date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
                               })}
                             </Text>
                           </View>
@@ -2614,7 +2716,7 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="close" size={24} color="#666" />
             </TouchableOpacity>
           </View>
-          
+
           {sendSuccess ? (
             <View style={styles.successContainer}>
               <Ionicons name="checkmark-circle" size={80} color="#10B981" />
@@ -2637,7 +2739,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   </View>
                   <Text style={styles.stepTitle}>Enter Phone Number</Text>
                   <Text style={styles.stepSubtitle}>Send money via Smart Wallet</Text>
-                  
+
                   <View style={styles.inputGroup}>
                     <Text style={styles.inputLabel}>Recipient Phone Number</Text>
                     <TextInput
@@ -2673,7 +2775,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   </View>
                   <Text style={styles.stepTitle}>Enter Amount</Text>
                   <Text style={styles.stepSubtitle}>How much to send?</Text>
-                  
+
                   <View style={styles.amountDisplayContainer}>
                     <Text style={styles.currencySymbol}>रू</Text>
                     <Text style={styles.amountDisplay}>{amountDisplay}</Text>
@@ -2758,26 +2860,26 @@ const DashboardScreen = ({ navigation, route }) => {
                   </View>
                   <Text style={styles.stepTitle}>Enter Purpose</Text>
                   <Text style={styles.stepSubtitle}>What's this payment for?</Text>
-                  
+
                   <View style={styles.inputGroup}>
                     <Text style={styles.inputLabel}>Purpose</Text>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.purposeDropdown}
                       onPress={() => setShowPurposeDropdown(!showPurposeDropdown)}
                     >
                       <Text style={styles.purposeDropdownText}>
                         {purposeCategories.find(cat => cat.id === sendPurpose)?.name || 'Select purpose'}
                       </Text>
-                      <Ionicons 
-                        name={showPurposeDropdown ? 'chevron-up' : 'chevron-down'} 
-                        size={20} 
-                        color="#667eea" 
+                      <Ionicons
+                        name={showPurposeDropdown ? 'chevron-up' : 'chevron-down'}
+                        size={20}
+                        color="#667eea"
                       />
                     </TouchableOpacity>
-                    
+
                     {showPurposeDropdown && (
                       <View style={styles.purposeDropdownList}>
-                        <ScrollView 
+                        <ScrollView
                           style={styles.purposeDropdownScroll}
                           showsVerticalScrollIndicator={true}
                           nestedScrollEnabled={true}
@@ -2798,10 +2900,10 @@ const DashboardScreen = ({ navigation, route }) => {
                                 {category.emoji} {category.name}
                               </Text>
                               {sendPurpose === category.id && (
-                                <Ionicons 
-                                  name="checkmark" 
-                                  size={18} 
-                                  color="#667eea" 
+                                <Ionicons
+                                  name="checkmark"
+                                  size={18}
+                                  color="#667eea"
                                   style={{ marginLeft: 8 }}
                                 />
                               )}
@@ -2854,7 +2956,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   </View>
                   <Text style={styles.stepTitle}>Confirm Transfer</Text>
                   <Text style={styles.stepSubtitle}>Review details before sending</Text>
-                  
+
                   <View style={styles.confirmCard}>
                     <View style={styles.confirmRow}>
                       <Text style={styles.confirmLabel}>Recipient</Text>
@@ -2920,7 +3022,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8F9FF',
   },
-  
+
   // Header Styles
   header: {
     backgroundColor: '#fff',
@@ -2964,7 +3066,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#667eea',
   },
-  
+
   // Balance Card
   balanceCard: {
     backgroundColor: '#fff',
@@ -3030,7 +3132,7 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     fontFamily: 'System',
   },
-  
+
   // Quick Actions
   quickActionsSection: {
     paddingHorizontal: 20,
@@ -3091,7 +3193,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 2,
   },
-  
+
   // Transactions
   transactionsSection: {
     backgroundColor: '#fff',
@@ -3179,7 +3281,7 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     fontFamily: 'System',
   },
-  
+
   // Spending Overview
   spendingSection: {
     paddingHorizontal: 20,
@@ -3226,7 +3328,7 @@ const styles = StyleSheet.create({
     color: '#8B5CF6', // Purple accent
     fontFamily: 'System',
   },
-  
+
   // Modal Styles
   modalContainer: {
     flex: 1,
@@ -3333,7 +3435,7 @@ const styles = StyleSheet.create({
     color: '#8B5CF6', // Purple accent
     marginTop: 8,
   },
-  
+
   // QR Scanner Styles
   scannerContainer: {
     flex: 1,
@@ -3416,7 +3518,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 8,
   },
-  
+
   // Receive Mode Styles
   receiveContainer: {
     flex: 1,
@@ -3511,7 +3613,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  
+
   // Profile Modal Styles
   profileHeader: {
     alignItems: 'center',
@@ -3729,7 +3831,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginLeft: 6,
   },
-  
+
   // Language Selector Styles
   languageSelector: {
     flexDirection: 'row',
@@ -3758,7 +3860,7 @@ const styles = StyleSheet.create({
     color: '#667eea',
     fontWeight: '600',
   },
-  
+
   // Language Dropdown Styles
   languageDropdown: {
     flexDirection: 'row',
@@ -3826,7 +3928,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     textAlign: 'right',
   },
-  
+
   // Analytics Styles
   analyticsSummary: {
     flexDirection: 'row',
@@ -4027,7 +4129,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontStyle: 'italic',
   },
-  
+
   // Send Money Styles
   successContainer: {
     flex: 1,
@@ -4084,7 +4186,7 @@ const styles = StyleSheet.create({
   paymentMethodTextSelected: {
     color: '#fff',
   },
-  
+
   // Footer Actions
   footerActions: {
     flexDirection: 'row',
@@ -4119,7 +4221,7 @@ const styles = StyleSheet.create({
     color: '#64748B',
     textAlign: 'center',
   },
-  
+
   // Multi-step Send Money Styles
   sendStepContainer: {
     flex: 1,
@@ -4223,7 +4325,7 @@ const styles = StyleSheet.create({
     color: '#F59E0B',
     fontWeight: 'bold',
   },
-  
+
   // Dial Pad Styles
   amountDisplayContainer: {
     flexDirection: 'row',
@@ -4274,7 +4376,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1F2937',
   },
-  
+
   // Purpose Dropdown Styles
   purposeDropdown: {
     flexDirection: 'row',
@@ -4336,7 +4438,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 8,
   },
-  
+
   // Expense Items Styles
   expenseItem: {
     flexDirection: 'row',

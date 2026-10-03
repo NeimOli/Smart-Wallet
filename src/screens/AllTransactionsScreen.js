@@ -39,7 +39,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       return auth.currentUser.uid;
     }
     // Finally, try to get user ID from auth state
-    console.log('AllTransactionsScreen: No user ID found in any source');
+    console.log('AllTransactionsScreen: No user ID found in direct sources');
     return null;
   };
 
@@ -50,6 +50,8 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     { id: 'Entertainment', name: '🎬 Entertainment', color: '#96CEB4' },
     { id: 'Bills', name: '📄 Bills', color: '#FFEAA7' },
     { id: 'Health', name: '🏥 Health', color: '#DDA0DD' },
+    { id: 'Transfer', name: '💸 Transfer', color: '#6366F1' },
+    { id: 'Income', name: '💰 Income', color: '#10B981' },
     { id: 'Other', name: '📦 Other', color: '#B8B8B8' }
   ];
 
@@ -76,7 +78,25 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     try {
       setLoading(true);
       
-      const userId = getUserId();
+      let userId = getUserId();
+      const phone = route?.params?.phoneNumber;
+
+      // If userId wasn't directly passed, resolve via phone number
+      if (!userId && phone) {
+        try {
+          const usersQuery = query(
+            collection(db, 'users'),
+            where('phoneNumber', '==', phone)
+          );
+          const userSnapshot = await getDocs(usersQuery);
+          if (!userSnapshot.empty) {
+            userId = userSnapshot.docs[0].data()?.uid || userSnapshot.docs[0].id;
+          }
+        } catch (resolveErr) {
+          console.warn('AllTransactionsScreen: Failed to resolve userId by phone:', resolveErr);
+        }
+      }
+      
       console.log('AllTransactionsScreen: Loading transactions for user ID:', userId);
       
       if (!userId) {
@@ -96,16 +116,19 @@ const AllTransactionsScreen = ({ navigation, route }) => {
       }
 
       console.log('AllTransactionsScreen: Querying transactions for user:', userId);
+      // Query transactions by userId without requiring composite index, sort in memory
       const transactionsQuery = query(
         collection(db, 'transactions'),
-        where('userId', '==', userId),
-        orderBy('date', 'desc')
+        where('userId', '==', userId)
       );
       const transactionSnapshot = await getDocs(transactionsQuery);
       const transactionsList = [];
       transactionSnapshot.forEach(doc => {
         transactionsList.push({ id: doc.id, ...doc.data() });
       });
+
+      // Sort client-side (newest first)
+      transactionsList.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
       
       console.log('AllTransactionsScreen: Loaded', transactionsList.length, 'transactions');
       setTransactions(transactionsList);
@@ -147,14 +170,20 @@ const AllTransactionsScreen = ({ navigation, route }) => {
     );
   };
 
+  // Helper to determine if an expense qualifies as a micro expense
+  const isMicroExpense = (t) => {
+    if (t.type !== 'expense') return false;
+    if (t.isMicro === true) return true;
+    if (microCategories.some(cat => cat.id === t.category)) return true;
+    const amt = parseFloat(t.amount || 0);
+    // Any expense <= 500 NPR is considered a micro-expense
+    return amt > 0 && amt <= 500;
+  };
+
   const getFilteredTransactions = () => {
     if (filter === 'all') return transactions;
     if (filter === 'micro') {
-      // Micro = any expense in a micro category, regardless of amount
-      return transactions.filter(t =>
-        t.type === 'expense' &&
-        microCategories.some(cat => cat.id === t.category)
-      );
+      return transactions.filter(isMicroExpense);
     }
     return transactions.filter(t => t.type === filter);
   };
@@ -166,16 +195,14 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   };
 
   const getMicroExpensesTotal = () => {
-    // Match the same logic as getFilteredTransactions for 'micro'
     return transactions
-      .filter(t =>
-        t.type === 'expense' &&
-        microCategories.some(cat => cat.id === t.category)
-      )
+      .filter(isMicroExpense)
       .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
   };
 
   const getCategoryIcon = (category) => {
+    if (category === 'Transfer') return '💸';
+    if (category === 'Income') return '💰';
     const categoryData = categories.find(c => c.id === category);
     if (categoryData) return categoryData.name.split(' ')[0];
     
@@ -184,6 +211,8 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   };
 
   const getCategoryColor = (category) => {
+    if (category === 'Transfer') return '#6366F1';
+    if (category === 'Income') return '#10B981';
     const categoryData = categories.find(c => c.id === category);
     if (categoryData) return categoryData.color;
     
