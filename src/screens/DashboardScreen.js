@@ -97,7 +97,6 @@ const DashboardScreen = ({ navigation, route }) => {
   // Analytics states
   const [spendingByCategory, setSpendingByCategory] = useState({});
   const [monthlyBudget, setMonthlyBudget] = useState(1000);
-  const [microBudgetLimit, setMicroBudgetLimit] = useState(1000);
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -290,7 +289,6 @@ const DashboardScreen = ({ navigation, route }) => {
     { id: 'Transfer', name: '💸 Transfer', color: '#6366F1' },
     { id: 'Income', name: '💰 Income', color: '#10B981' },
     { id: 'Other', name: '📦 Other', color: '#B8B8B8' },
-    // Micro expense categories
     { id: 'Coffee', name: '☕ Coffee', color: '#8B4513' },
     { id: 'Snacks', name: '🍪 Snacks', color: '#FFA500' },
     { id: 'Parking', name: '🅿️ Parking', color: '#4682B4' },
@@ -816,14 +814,14 @@ const DashboardScreen = ({ navigation, route }) => {
           notificationService.showNotification(
             pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
             pct >= 100
-              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
-              : `You've used ${pct}% of your monthly budget (रू${monthlyBudget.toFixed(2)}).`,
+              ? `You've exceeded your monthly budget of Rs.${monthlyBudget.toFixed(2)}!`
+              : `You've used ${pct}% of your monthly budget (Rs.${monthlyBudget.toFixed(2)}).`,
             { data: { type: 'budget_alert', utilization: analytics.budgetUtilization } }
           );
           Alert.alert(
             pct >= 100 ? '🚨 Budget Exceeded!' : '⚠️ Budget Alert!',
             pct >= 100
-              ? `You've exceeded your monthly budget of रू${monthlyBudget.toFixed(2)}!`
+              ? `You've exceeded your monthly budget of Rs.${monthlyBudget.toFixed(2)}!`
               : `You've used ${pct}% of your monthly budget. Consider adjusting your spending.`,
             [
               { text: 'Adjust Budget', onPress: () => setShowAnalyticsModal(true) },
@@ -903,16 +901,12 @@ const DashboardScreen = ({ navigation, route }) => {
         return;
       }
 
-      const microCategoryIds = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
-      const isMicro = microCategoryIds.includes(category) || numAmount <= (microBudgetLimit || 1000);
-
       const newTx = {
         userId: resolvedUserId,
         description,
         amount: numAmount,
         category,
         type: 'expense',
-        isMicro: isMicro,
         date: new Date().toISOString(),
         createdAt: new Date()
       };
@@ -940,7 +934,6 @@ const DashboardScreen = ({ navigation, route }) => {
 
       // Check 2-week spending after adding expense
       await checkTwoWeekSpending();
-      await checkMicroBudgetSpending();
 
       Alert.alert('Success', 'Expense added successfully');
     } catch (error) {
@@ -1075,7 +1068,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
     const availableBalance = getTotalIncome() - getTotalExpenses();
     if (parseFloat(sendAmount) > availableBalance) {
-      Alert.alert('Insufficient Funds', `You only have रू${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
+      Alert.alert('Insufficient Funds', `You only have Rs.${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
       return;
     }
 
@@ -1132,14 +1125,6 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  const saveMicroBudgetToStorage = async (limit) => {
-    try {
-      await AsyncStorage.setItem('microBudgetLimit', limit.toString());
-    } catch (error) {
-      console.log('Error saving micro budget:', error);
-    }
-  };
-
   const saveBudgetAlertsToStorage = async (enabled) => {
     try {
       await AsyncStorage.setItem('budgetAlertsEnabled', enabled.toString());
@@ -1153,9 +1138,6 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       const storedBudget = await AsyncStorage.getItem('monthlyBudget');
       if (storedBudget) setMonthlyBudget(parseFloat(storedBudget));
-
-      const storedMicroLimit = await AsyncStorage.getItem('microBudgetLimit');
-      if (storedMicroLimit) setMicroBudgetLimit(parseFloat(storedMicroLimit));
 
       const storedAlerts = await AsyncStorage.getItem('budgetAlertsEnabled');
       if (storedAlerts !== null) setBudgetAlerts(storedAlerts === 'true');
@@ -1316,7 +1298,7 @@ const DashboardScreen = ({ navigation, route }) => {
           // Show in-app alert
           Alert.alert(
             'Spending Alert',
-            `You've spent रू${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`,
+            `You've spent Rs.${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`,
             [{ text: 'OK', onPress: () => { } }]
           );
         }
@@ -1326,66 +1308,13 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  const checkMicroBudgetSpending = async () => {
-    try {
-      const oneWeekAgo = new Date();
-      oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
-      const userId = getEffectiveUserId();
-      if (!userId) return;
-
-      const transactionsQuery = query(
-        collection(db, 'transactions'),
-        where('userId', '==', userId)
-      );
-
-      const querySnapshot = await getDocs(transactionsQuery);
-      let totalMicroSpending = 0;
-
-      const microCategoriesList = ['Coffee', 'Snacks', 'Parking', 'Tips', 'Misc', 'Phone', 'Water'];
-
-      querySnapshot.forEach(doc => {
-        const data = doc.data();
-        if (new Date(data.date || data.createdAt) >= oneWeekAgo && data.type === 'expense') {
-          const isMicro = data.isMicro === true || microCategoriesList.includes(data.category) || parseFloat(data.amount || 0) <= (microBudgetLimit || 1000);
-          if (isMicro) {
-            totalMicroSpending += parseFloat(data.amount || 0);
-          }
-        }
-      });
-
-      if (!budgetAlerts) return;
-
-      if (totalMicroSpending > microBudgetLimit) {
-        const today = new Date().toDateString();
-        const lastMicroAlertDate = await AsyncStorage.getItem('lastMicroAlertDate');
-
-        if (lastMicroAlertDate !== today) {
-          await notificationService.showMicroBudgetAlert(totalMicroSpending, microBudgetLimit);
-          await AsyncStorage.setItem('lastMicroAlertDate', today);
-
-          Alert.alert(
-            '☕ Micro Budget Alert',
-            `You've spent रू${totalMicroSpending.toFixed(2)} on small expenses this week! Your limit is रू${microBudgetLimit.toFixed(2)}.`,
-            [
-              { text: 'Adjust Limit', onPress: () => setShowAnalyticsModal(true) },
-              { text: 'OK' }
-            ]
-          );
-        }
-      }
-    } catch (error) {
-      console.error('Error checking micro budget:', error);
-    }
-  };
-
   const handleSendMoney = async () => {
     try {
       setSendProcessing(true);
 
       const availableBalance = getTotalIncome() - getTotalExpenses();
       if (parseFloat(sendAmount) > availableBalance) {
-        Alert.alert('Insufficient Funds', `You only have रू${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
+        Alert.alert('Insufficient Funds', `You only have Rs.${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
         setSendProcessing(false);
         return;
       }
@@ -1420,9 +1349,6 @@ const DashboardScreen = ({ navigation, route }) => {
         ? `Money sent to ${recipientDisplay} (${sendRemarks})`
         : `Money sent via Smart Wallet to ${recipientDisplay} - Phone: ${recipientPhone}`;
 
-      // A transaction qualifies as micro if its amount <= microBudgetLimit (default 1000)
-      const isMicro = numAmount <= (microBudgetLimit || 1000);
-
       const newTx = {
         userId: resolvedUserId,
         description: sendDescription,
@@ -1435,7 +1361,6 @@ const DashboardScreen = ({ navigation, route }) => {
         recipientPhone: recipientPhone,
         purpose: sendPurpose || 'transfer',
         remarks: sendRemarks || '',
-        isMicro: isMicro,
         createdAt: new Date()
       };
 
@@ -1474,12 +1399,11 @@ const DashboardScreen = ({ navigation, route }) => {
 
       // Check 2-week spending after transaction
       await checkTwoWeekSpending();
-      await checkMicroBudgetSpending();
 
       // Trigger auto-refresh after task completion
       triggerAutoRefresh();
 
-      Alert.alert('Success', `रू${numAmount.toFixed(2)} sent successfully to ${recipientDisplay}`);
+      Alert.alert('Success', `Rs.${numAmount.toFixed(2)} sent successfully to ${recipientDisplay}`);
     } catch (error) {
       console.error('Error sending money:', error);
       Alert.alert('Error', 'Failed to send money. Please try again.');
@@ -1710,15 +1634,15 @@ const DashboardScreen = ({ navigation, route }) => {
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.balanceAmount}>रू{Math.max(0, balance).toFixed(2)}</Text>
+          <Text style={styles.balanceAmount}>Rs.{Math.max(0, balance).toFixed(2)}</Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('income')}</Text>
-              <Text style={styles.statValuePositive}>+रू{getTotalIncome().toFixed(2)}</Text>
+              <Text style={styles.statValuePositive}>+Rs.{getTotalIncome().toFixed(2)}</Text>
             </View>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('expenses')}</Text>
-              <Text style={styles.statValueNegative}>-रू{totalExpenses.toFixed(2)}</Text>
+              <Text style={styles.statValueNegative}>-Rs.{totalExpenses.toFixed(2)}</Text>
             </View>
           </View>
         </View>
@@ -1755,17 +1679,6 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={styles.transactionsHeader}>
             <Text style={styles.sectionTitle}>{t('recentTransactions')}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TouchableOpacity
-                style={styles.microHeaderBadge}
-                onPress={() => navigation.navigate('AllTransactions', {
-                  biometricUser: route.params?.biometricUser,
-                  userId: getEffectiveUserId(),
-                  phoneNumber: getEffectivePhoneNumber(),
-                  initialFilter: 'micro'
-                })}
-              >
-                <Text style={styles.microHeaderBadgeText}>☕ {t('micro')}</Text>
-              </TouchableOpacity>
               <TouchableOpacity onPress={() => navigation.navigate('AllTransactions', {
                 biometricUser: route.params?.biometricUser,
                 userId: getEffectiveUserId(),
@@ -1785,20 +1698,35 @@ const DashboardScreen = ({ navigation, route }) => {
           ) : (
             <View style={styles.transactionsList}>
               {expenses.slice(0, 5).map((expense, index) => {
-                const category = categories.find(cat => cat.id === expense.category);
+                const cat = categories.find(c => c.id === expense.category);
+                const catColor = cat?.color || '#B8B8B8';
+                const catEmoji = cat?.name?.split(' ')[0] || '📦';
+                const isIncome = expense.type === 'income';
+                const isLast = index === Math.min(expenses.length, 5) - 1;
                 return (
-                  <View key={expense.id} style={styles.transactionItem}>
-                    <View style={styles.transactionLeft}>
-                      <View style={[
-                        styles.transactionIcon,
-                        { backgroundColor: (category?.color || '#B8B8B8') + '20' }
-                      ]}>
-                        <Text style={styles.transactionIconText}>
-                          {category?.name?.split(' ')[0] || '📦'}
-                        </Text>
-                      </View>
-                      <View style={styles.transactionDetails}>
-                        <Text style={styles.transactionDescription}>{expense.description}</Text>
+                  <View
+                    key={expense.id}
+                    style={[
+                      styles.transactionItem,
+                      isLast && styles.transactionItemLast
+                    ]}
+                  >
+                    {/* Icon */}
+                    <View style={[styles.transactionIcon, { backgroundColor: catColor + '18' }]}>
+                      <Text style={styles.transactionIconText}>{catEmoji}</Text>
+                    </View>
+
+                    {/* Middle — description + badge + date */}
+                    <View style={styles.transactionDetails}>
+                      <Text style={styles.transactionDescription} numberOfLines={1}>
+                        {expense.description || 'Transaction'}
+                      </Text>
+                      <View style={styles.transactionMeta}>
+                        <View style={[styles.categoryBadge, { backgroundColor: catColor + '18' }]}>
+                          <Text style={[styles.categoryBadgeText, { color: catColor }]}>
+                            {expense.category || 'Other'}
+                          </Text>
+                        </View>
                         <Text style={styles.transactionDate}>
                           {new Date(expense.date).toLocaleDateString('en-US', {
                             month: 'short',
@@ -1807,12 +1735,17 @@ const DashboardScreen = ({ navigation, route }) => {
                         </Text>
                       </View>
                     </View>
+
+                    {/* Amount */}
                     <View style={styles.transactionRight}>
                       <Text style={[
                         styles.transactionAmount,
-                        expense.type === 'income' ? styles.incomeAmount : styles.expenseAmount
+                        isIncome ? styles.incomeAmount : styles.expenseAmount
                       ]}>
-                        {expense.type === 'income' ? '+' : '-'}रू{parseFloat(expense.amount).toFixed(2)}
+                        {isIncome ? '+' : '-'}Rs.{parseFloat(expense.amount).toFixed(2)}
+                      </Text>
+                      <Text style={[styles.transactionTypeTag, isIncome ? styles.incomeTag : styles.expenseTag]}>
+                        {isIncome ? 'Income' : 'Expense'}
                       </Text>
                     </View>
                   </View>
@@ -1827,64 +1760,14 @@ const DashboardScreen = ({ navigation, route }) => {
           <Text style={styles.sectionTitle}>Spending Overview</Text>
           <View style={styles.spendingCard}>
             <Text style={styles.spendingLabel}>This Month</Text>
-            <Text style={styles.spendingAmount}>रू{totalExpenses.toFixed(2)}</Text>
+            <Text style={styles.spendingAmount}>Rs.{totalExpenses.toFixed(2)}</Text>
             <View style={styles.spendingBar}>
               <View style={[styles.spendingProgress, { width: `${Math.min((totalExpenses / 5000) * 100, 100)}%` }]} />
             </View>
-            <Text style={styles.spendingLimit}>Budget: रू5,000</Text>
+            <Text style={styles.spendingLimit}>Budget: Rs.5,000</Text>
           </View>
 
-          {/* Micro Expenses Tracker Card */}
-          <TouchableOpacity
-            style={styles.microSpendingCard}
-            onPress={() => navigation.navigate('AllTransactions', {
-              biometricUser: route.params?.biometricUser,
-              userId: getEffectiveUserId(),
-              phoneNumber: getEffectivePhoneNumber(),
-              initialFilter: 'micro'
-            })}
-            activeOpacity={0.85}
-          >
-            <View style={styles.microCardHeader}>
-              <View style={styles.microCardTitleRow}>
-                <View style={styles.microCardIconBadge}>
-                  <Text style={{ fontSize: 18 }}>☕</Text>
-                </View>
-                <View>
-                  <Text style={styles.microCardTitle}>{t('micro')} Expenses (≤ रू1,000)</Text>
-                  <Text style={styles.microCardSub}>Small everyday spending categories</Text>
-                </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color="#667eea" />
-            </View>
 
-            {(() => {
-              const microItems = expenses.filter(e => {
-                if (e.type !== 'expense') return false;
-                const amt = parseFloat(e.amount || 0);
-                return amt > 0 && amt <= (microBudgetLimit || 1000);
-              });
-              const microSum = microItems.reduce((acc, e) => acc + parseFloat(e.amount || 0), 0);
-              return (
-                <View style={styles.microCardStatsRow}>
-                  <View style={styles.microCardStat}>
-                    <Text style={styles.microStatTitle}>Total Spent</Text>
-                    <Text style={styles.microStatValue}>-रू{microSum.toFixed(2)}</Text>
-                  </View>
-                  <View style={styles.microCardDivider} />
-                  <View style={styles.microCardStat}>
-                    <Text style={styles.microStatTitle}>Items</Text>
-                    <Text style={styles.microStatValue}>{microItems.length} items</Text>
-                  </View>
-                  <View style={styles.microCardDivider} />
-                  <View style={styles.microCardStat}>
-                    <Text style={styles.microStatTitle}>Tiers</Text>
-                    <Text style={styles.microStatValue}>5 - 1000 रू</Text>
-                  </View>
-                </View>
-              );
-            })()}
-          </TouchableOpacity>
         </View>
       </ScrollView>
 
@@ -2015,7 +1898,7 @@ const DashboardScreen = ({ navigation, route }) => {
             <View style={styles.successContainer}>
               <Ionicons name="checkmark-circle" size={80} color="#10B981" />
               <Text style={styles.successTitle}>Payment Successful!</Text>
-              <Text style={styles.successMessage}>रू{paymentAmount} added to your wallet</Text>
+              <Text style={styles.successMessage}>Rs.{paymentAmount} added to your wallet</Text>
             </View>
           ) : (
             <ScrollView style={styles.modalContent}>
@@ -2109,7 +1992,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 disabled={paymentProcessing || !paymentAmount}
               >
                 <Text style={styles.submitButtonText}>
-                  {paymentProcessing ? 'Processing...' : `Add रू${paymentAmount || '0.00'}`}
+                  {paymentProcessing ? 'Processing...' : `Add Rs.${paymentAmount || '0.00'}`}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -2517,11 +2400,11 @@ const DashboardScreen = ({ navigation, route }) => {
                 <View style={styles.analyticsSummary}>
                   <View style={styles.analyticsCard}>
                     <Text style={styles.analyticsLabel}>Total Income</Text>
-                    <Text style={styles.analyticsValuePositive}>रू{analyticsData.totalIncome.toFixed(2)}</Text>
+                    <Text style={styles.analyticsValuePositive}>Rs.{analyticsData.totalIncome.toFixed(2)}</Text>
                   </View>
                   <View style={styles.analyticsCard}>
                     <Text style={styles.analyticsLabel}>Total Expenses</Text>
-                    <Text style={styles.analyticsValueNegative}>रू{analyticsData.totalSpent.toFixed(2)}</Text>
+                    <Text style={styles.analyticsValueNegative}>Rs.{analyticsData.totalSpent.toFixed(2)}</Text>
                   </View>
                   <View style={styles.analyticsCard}>
                     <Text style={styles.analyticsLabel}>Net Balance</Text>
@@ -2529,7 +2412,7 @@ const DashboardScreen = ({ navigation, route }) => {
                       styles.analyticsValue,
                       analyticsData.netBalance >= 0 ? styles.analyticsValuePositive : styles.analyticsValueNegative
                     ]}>
-                      रू{analyticsData.netBalance.toFixed(2)}
+                      Rs.{analyticsData.netBalance.toFixed(2)}
                     </Text>
                   </View>
                 </View>
@@ -2551,7 +2434,7 @@ const DashboardScreen = ({ navigation, route }) => {
                       />
                     </View>
                     <Text style={styles.budgetText}>
-                      {analyticsData.budgetUtilization.toFixed(1)}% of रू{monthlyBudget.toFixed(2)}
+                      {analyticsData.budgetUtilization.toFixed(1)}% of Rs.{monthlyBudget.toFixed(2)}
                     </Text>
                   </View>
                 </View>
@@ -2596,7 +2479,7 @@ const DashboardScreen = ({ navigation, route }) => {
                             <Text style={styles.categoryCount}>{category.count} transactions</Text>
                           </View>
                           <View style={styles.categoryAmount}>
-                            <Text style={styles.categoryValue}>रू{category.amount.toFixed(2)}</Text>
+                            <Text style={styles.categoryValue}>Rs.{category.amount.toFixed(2)}</Text>
                             <Text style={styles.categoryPercentage}>{category.percentage.toFixed(1)}%</Text>
                           </View>
                         </View>
@@ -2662,7 +2545,7 @@ const DashboardScreen = ({ navigation, route }) => {
                             </Text>
                           </View>
                           <View style={styles.expenseAmount}>
-                            <Text style={styles.expenseValue}>-रू{expense.amount.toFixed(2)}</Text>
+                            <Text style={styles.expenseValue}>-Rs.{expense.amount.toFixed(2)}</Text>
                             <Text style={styles.expenseCategory}>
                               {categories.find(c => c.id === expense.category)?.name || expense.category}
                             </Text>
@@ -2679,7 +2562,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   <Text style={styles.analyticsSectionTitle}>Spending Insights</Text>
                   <View style={styles.insightItem}>
                     <Text style={styles.insightLabel}>Average Daily Spending</Text>
-                    <Text style={styles.insightValue}>रू{analyticsData.averageDailySpending.toFixed(2)}</Text>
+                    <Text style={styles.insightValue}>Rs.{analyticsData.averageDailySpending.toFixed(2)}</Text>
                   </View>
                   <View style={styles.insightItem}>
                     <Text style={styles.insightLabel}>Total Transactions</Text>
@@ -2700,7 +2583,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 <View style={styles.analyticsSection}>
                   <Text style={styles.analyticsSectionTitle}>Budget Settings</Text>
                   <View style={styles.budgetSettings}>
-                    <Text style={styles.budgetLabel}>Monthly Budget (रू)</Text>
+                    <Text style={styles.budgetLabel}>Monthly Budget (Rs.)</Text>
                     <TextInput
                       style={styles.budgetInput}
                       value={monthlyBudget.toString()}
@@ -2711,18 +2594,6 @@ const DashboardScreen = ({ navigation, route }) => {
                       }}
                       keyboardType="numeric"
                       placeholder="Enter monthly budget"
-                    />
-                    <Text style={[styles.budgetLabel, { marginTop: 12 }]}>Weekly Micro Expense Limit (रू)</Text>
-                    <TextInput
-                      style={styles.budgetInput}
-                      value={microBudgetLimit.toString()}
-                      onChangeText={(text) => {
-                        const newLimit = parseFloat(text) || 0;
-                        setMicroBudgetLimit(newLimit);
-                        saveMicroBudgetToStorage(newLimit);
-                      }}
-                      keyboardType="numeric"
-                      placeholder="Enter micro expense limit"
                     />
                     <TouchableOpacity
                       style={styles.budgetAlertToggle}
@@ -2786,7 +2657,7 @@ const DashboardScreen = ({ navigation, route }) => {
             <View style={styles.successContainer}>
               <Ionicons name="checkmark-circle" size={80} color="#10B981" />
               <Text style={styles.successTitle}>Money Sent!</Text>
-              <Text style={styles.successMessage}>रू{sendAmount} sent to {sendRecipient}</Text>
+              <Text style={styles.successMessage}>Rs.{sendAmount} sent to {sendRecipient}</Text>
             </View>
           ) : (
             <ScrollView style={styles.modalContent}>
@@ -2842,7 +2713,7 @@ const DashboardScreen = ({ navigation, route }) => {
                   <Text style={styles.stepSubtitle}>How much to send?</Text>
 
                   <View style={styles.amountDisplayContainer}>
-                    <Text style={styles.currencySymbol}>रू</Text>
+                    <Text style={styles.currencySymbol}>Rs.</Text>
                     <Text style={styles.amountDisplay}>{amountDisplay}</Text>
                   </View>
 
@@ -3033,7 +2904,7 @@ const DashboardScreen = ({ navigation, route }) => {
                     </View>
                     <View style={styles.confirmRow}>
                       <Text style={styles.confirmLabel}>Amount</Text>
-                      <Text style={styles.confirmValueAmount}>रू{sendAmount}</Text>
+                      <Text style={styles.confirmValueAmount}>Rs.{sendAmount}</Text>
                     </View>
                     <View style={styles.confirmRow}>
                       <Text style={styles.confirmLabel}>Purpose</Text>
@@ -3305,46 +3176,88 @@ const styles = StyleSheet.create({
   },
   transactionItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F4FF', // Light purple
+    borderBottomColor: '#F0F4FF',
+    gap: 12,
   },
-  transactionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
+  transactionItemLast: {
+    borderBottomWidth: 0,
   },
   transactionIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#F0F4FF', // Light purple
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    flexShrink: 0,
   },
   transactionIconText: {
-    fontSize: 16,
+    fontSize: 20,
+  },
+  transactionDetails: {
+    flex: 1,
+    gap: 4,
   },
   transactionDescription: {
-    fontSize: 14,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1A1A2E',
+    letterSpacing: -0.2,
+  },
+  transactionMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  categoryBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  categoryBadgeText: {
+    fontSize: 11,
     fontWeight: '600',
-    color: '#1F2937',
-    fontFamily: 'System',
+    letterSpacing: 0.2,
   },
   transactionDate: {
     fontSize: 12,
-    color: '#8B5CF6', // Purple accent
-    fontFamily: 'System',
-    marginTop: 2,
+    color: '#9CA3AF',
+    fontWeight: '400',
+  },
+  transactionRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+    flexShrink: 0,
   },
   transactionAmount: {
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  incomeAmount: {
+    color: '#10B981',
+  },
+  expenseAmount: {
     color: '#EF4444',
-    fontFamily: 'System',
+  },
+  transactionTypeTag: {
+    fontSize: 10,
+    fontWeight: '600',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    overflow: 'hidden',
+    letterSpacing: 0.3,
+  },
+  incomeTag: {
+    backgroundColor: '#D1FAE5',
+    color: '#059669',
+  },
+  expenseTag: {
+    backgroundColor: '#FEE2E2',
+    color: '#DC2626',
   },
 
   // Spending Overview
@@ -4539,90 +4452,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6B7280',
   },
-  microHeaderBadge: {
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  microHeaderBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4F46E5',
-  },
-  microSpendingCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    marginTop: 12,
-    shadowColor: '#667eea',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#EEF2FF',
-  },
-  microCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  microCardTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  microCardIconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#FEF3C7',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  microCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#1F2937',
-  },
-  microCardSub: {
-    fontSize: 11,
-    color: '#6B7280',
-    marginTop: 1,
-  },
-  microCardStatsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8F9FF',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  microCardStat: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  microStatTitle: {
-    fontSize: 10,
-    color: '#64748B',
-    marginBottom: 2,
-    fontWeight: '500',
-  },
-  microStatValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1F2937',
-  },
-  microCardDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: '#E2E8F0',
-  },
+
 });
 
 export default DashboardScreen;

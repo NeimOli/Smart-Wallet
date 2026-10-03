@@ -179,7 +179,7 @@ class NotificationService {
 
   showTransactionNotification(type, amount, description) {
     const title = type === 'credit' ? 'Money Added!' : 'Expense Added';
-    const body = `${description}: रू${amount.toFixed(2)}`;
+    const body = `${description}: Rs.${amount.toFixed(2)}`;
     const icon = type === 'credit' ? '💰' : '💸';
 
     return this.showNotification(title, body, {
@@ -195,7 +195,7 @@ class NotificationService {
 
   showBudgetAlert(category, spent, budget) {
     const title = 'Budget Alert!';
-    const body = `${category}: रू${spent.toFixed(2)} of रू${budget.toFixed(2)} spent`;
+    const body = `${category}: Rs.${spent.toFixed(2)} of Rs.${budget.toFixed(2)} spent`;
     const percentage = (spent / budget) * 100;
 
     return this.showNotification(title, body, {
@@ -211,7 +211,7 @@ class NotificationService {
 
   showPaymentSuccess(amount, method) {
     const title = 'Payment Successful!';
-    const body = `रू${amount.toFixed(2)} added via ${method}`;
+    const body = `Rs.${amount.toFixed(2)} added via ${method}`;
 
     return this.showNotification(title, body, {
       data: {
@@ -224,7 +224,7 @@ class NotificationService {
 
   showSpendingAlert(totalSpending) {
     const title = '⚠️ Spending Alert!';
-    const body = `You've spent रू${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`;
+    const body = `You've spent Rs.${totalSpending.toFixed(2)} in the last 2 weeks! This exceeds your 5,000 limit.`;
 
     return this.showNotification(title, body, {
       data: {
@@ -236,18 +236,7 @@ class NotificationService {
     });
   }
 
-  showMicroBudgetAlert(totalMicroSpending, limit = 1000) {
-    const title = '☕ Micro Budget Alert!';
-    const body = `You've spent रू${totalMicroSpending.toFixed(2)} on micro expenses (coffee, snacks, etc.) recently! This exceeds your रू${limit} limit.`;
 
-    return this.showNotification(title, body, {
-      data: {
-        type: 'micro_budget_alert',
-        totalMicroSpending,
-        limit
-      }
-    });
-  }
 
   async isEnabled() {
     await this.checkPermission();
