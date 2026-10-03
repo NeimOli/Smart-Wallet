@@ -145,14 +145,31 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: null
   },
 
-  // ── SEND MONEY (ENGLISH & NEPALI) ─────────────────────────────
+  // ── SEND MONEY (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'send money',
       'transfer',
       'pay someone',
       'send',
-      'transfer money',
+      'transfer money'
+    ],
+    title: 'How to Send Money in SmartWallet',
+    reply: `Sending money with SmartWallet is quick and easy! Here's how:
+
+1. Tap the **Send Money** button on your dashboard (or use the button below).
+2. **Step 1:** Enter the recipient's phone number or account number.
+3. **Step 2:** Enter the amount using the dial pad.
+4. **Step 3:** Choose a purpose (Food, Rent, Shopping, Bills, etc.) and add optional remarks.
+5. **Step 4:** Review the details and tap **Send Money** to confirm.
+
+The transfer is instant and will appear in your transaction history right away! ✅`,
+    action: { type: 'SEND_MONEY', label: '🚀 Open Send Money' }
+  },
+
+  // ── SEND MONEY (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'पैसा पठाउने',
       'पैसा कसरी पठाउने',
       'रकम पठाउन',
@@ -173,7 +190,7 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'SEND_MONEY', label: '🚀 Open Send Money' }
   },
 
-  // ── QR SCANNER & RECEIVE QR (ENGLISH & NEPALI) ─────────────────────────────
+  // ── QR SCANNER & RECEIVE QR (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'qr',
@@ -183,7 +200,19 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'barcode',
       'receive money',
       'my qr',
-      'show qr',
+      'show qr'
+    ],
+    title: 'SmartWallet QR Scanner & Generator',
+    reply: `Here's how to use the QR feature in SmartWallet:
+
+• **To Pay (Scan):** Tap **Scan & Pay** on the dashboard and use your camera to scan any SmartWallet or merchant QR code.
+• **To Receive Money:** Go to the **Receive** tab on the scanner screen. Your personal SmartWallet QR code will appear — anyone can scan it to send money directly to you! 📱`,
+    action: { type: 'SCAN_QR', label: '📷 Open QR Scanner' }
+  },
+
+  // ── QR SCANNER & RECEIVE QR (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'क्युआर',
       'क्युआर स्क्यान',
       'स्क्यान कसरी गर्ने',
@@ -199,15 +228,31 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'SCAN_QR', label: '📷 Open QR Scanner' }
   },
 
-  // ── ADD EXPENSE (ENGLISH & NEPALI) ─────────────────────────────
+  // ── ADD EXPENSE (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'add expense',
       'expense',
       'record expense',
-      'kharcha',
       'log expense',
-      'spent',
+      'spent'
+    ],
+    title: 'Logging Expenses in SmartWallet',
+    reply: `Track your daily spending and grow your savings! Here's how to log an expense:
+
+1. Tap the **Add Expense** button on your dashboard.
+2. Enter the amount you spent.
+3. Choose a category (Food, Shopping, Bills, Travel, Health, Entertainment, etc.).
+4. Add an optional note and tap **Save Expense**.
+
+Your daily expense graph and monthly budget will update instantly! 📊`,
+    action: { type: 'ADD_EXPENSE', label: '➕ Log an Expense' }
+  },
+
+  // ── ADD EXPENSE (NEPALI) ─────────────────────────────
+  {
+    keywords: [
+      'kharcha',
       'खर्च थप्ने',
       'खर्च कसरी लेख्ने',
       'खर्च रेकर्ड',
@@ -226,7 +271,7 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'ADD_EXPENSE', label: '➕ Log an Expense' }
   },
 
-  // ── ADD MONEY (TOP UP) ─────────────────────────────
+  // ── ADD MONEY (TOP UP - ENGLISH) ─────────────────────────────
   {
     keywords: [
       'add money',
@@ -234,7 +279,21 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'deposit',
       'load balance',
       'load money',
-      'fund',
+      'fund'
+    ],
+    title: 'Adding Money to Your SmartWallet',
+    reply: `Here's how to top up your SmartWallet balance:
+
+1. Tap the **Add Money** button in the Quick Actions section on your dashboard.
+2. Enter the amount you want to deposit.
+3. Add a reference note and confirm.
+4. Your SmartWallet balance will be updated instantly! 💳`,
+    action: { type: 'ADD_MONEY', label: '💳 Add Money to Wallet' }
+  },
+
+  // ── ADD MONEY (TOP UP - NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'पैसा थप्ने',
       'ब्यालेन्स लोड',
       'balance load kasari garne'
@@ -249,7 +308,7 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'ADD_MONEY', label: '💳 Add Money to Wallet' }
   },
 
-  // ── ANALYTICS & BUDGET ─────────────────────────────
+  // ── ANALYTICS & BUDGET (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'analytics',
@@ -258,7 +317,21 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'chart',
       'spending limit',
       'trend',
-      'alert',
+      'alert'
+    ],
+    title: 'Analytics & Monthly Budgeting',
+    reply: `SmartWallet helps you stay financially disciplined with powerful analytics:
+
+• **7-Day Spending Graph:** See your daily spending trends at a glance.
+• **Category Breakdown:** Identify which categories (Food, Bills, etc.) consume the most.
+• **Monthly Budget:** Set your monthly spending limit directly in Analytics.
+• **Spending Alerts:** SmartWallet notifies you when you reach 80% or 100% of your budget! 🔔`,
+    action: { type: 'VIEW_ANALYTICS', label: '📊 View Analytics & Budget' }
+  },
+
+  // ── ANALYTICS & BUDGET (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'बजेट',
       'खर्च सीमा',
       'budget kasari rakhne',
@@ -274,7 +347,7 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'VIEW_ANALYTICS', label: '📊 View Analytics & Budget' }
   },
 
-  // ── BIOMETRIC SECURITY ─────────────────────────────
+  // ── BIOMETRIC SECURITY (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'biometric',
@@ -283,7 +356,19 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'faceid',
       'security',
       'login',
-      'pin',
+      'pin'
+    ],
+    title: 'Biometric Security in SmartWallet',
+    reply: `Your SmartWallet account is protected with advanced security:
+
+• **To enable Fingerprint or Face ID:** Go to **Profile** (top-right of dashboard) and turn on **Biometric Login**.
+• Once enabled, you can log in instantly using your fingerprint or face scan — no password needed! 🔐`,
+    action: null
+  },
+
+  // ── BIOMETRIC SECURITY (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'फिंगरप्रिन्ट',
       'फेस आईडी',
       'biometric kasari on garne',
@@ -297,7 +382,7 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: null
   },
 
-  // ── FAILED OR PENDING TRANSACTION ─────────────────────────────
+  // ── FAILED OR PENDING TRANSACTION (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'fail',
@@ -306,7 +391,23 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
       'error',
       'transaction issue',
       'stuck',
-      'money deducted',
+      'money deducted'
+    ],
+    title: 'Troubleshooting Transactions',
+    reply: `If your transaction failed or is still pending, here's what to check:
+
+1. **Check Internet Connection:** Make sure your mobile data or Wi-Fi is working properly.
+2. **Verify Recipient Details:** Double-check that the recipient's number is registered on SmartWallet.
+3. **Sufficient Balance:** Ensure your wallet has enough funds for the transfer.
+4. **Money Deducted but Not Received:** In rare network delays, funds are automatically reversed within 10–15 minutes.
+
+If the issue persists, tap the button below to raise a **Support Ticket** with our team! 🎫`,
+    action: { type: 'SUBMIT_TICKET', label: '🎫 Open Support Ticket' }
+  },
+
+  // ── FAILED OR PENDING TRANSACTION (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'पैसा काटियो',
       'पेमेन्ट फेल',
       'कारोबार समस्या',
@@ -326,14 +427,26 @@ SmartWallet के किसी भी फीचर (पैसे भेजन�
     action: { type: 'SUBMIT_TICKET', label: '🎫 Open Support Ticket' }
   },
 
-  // ── TRANSACTION HISTORY ─────────────────────────────
+  // ── TRANSACTION HISTORY (ENGLISH) ─────────────────────────────
   {
     keywords: [
       'history',
       'statement',
       'transactions',
       'all transactions',
-      'past payments',
+      'past payments'
+    ],
+    title: 'Viewing Transaction History',
+    reply: `You can view all your SmartWallet transactions easily:
+
+• Your last 5 transactions are shown right on the dashboard.
+• To see your full transaction list, tap **"See All"** next to Recent Transactions. You can filter by date, type, and status! 📜`,
+    action: { type: 'VIEW_TRANSACTIONS', label: '📜 View All Transactions' }
+  },
+
+  // ── TRANSACTION HISTORY (NEPALI) ─────────────────────────────
+  {
+    keywords: [
       'इतिहास',
       'लेनदेन विवरण',
       'statment kasari herne'
