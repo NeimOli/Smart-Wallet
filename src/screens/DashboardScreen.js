@@ -2054,7 +2054,8 @@ const DashboardScreen = ({ navigation, route }) => {
             </>
           ) : (
             <View style={styles.receiveContainer}>
-              <View style={styles.scannerHeader}>
+              {/* Header */}
+              <View style={styles.qrHeader}>
                 <TouchableOpacity style={styles.scannerCloseButton} onPress={closeScanner}>
                   <Ionicons name="close" size={24} color="#fff" />
                 </TouchableOpacity>
@@ -2063,31 +2064,38 @@ const DashboardScreen = ({ navigation, route }) => {
               </View>
 
               <View style={styles.receiveContent}>
-                <View style={styles.qrCodeContainer}>
-                  <View style={styles.qrCodeDisplay}>
-                    <QRCode
-                      value={qrCodeData || `smartwallet:${userProfile?.phoneNumber || 'unknown'}`}
-                      size={200}
-                      color="#667eea"
-                      backgroundColor="#fff"
-                    />
-                    <Text style={styles.qrCodeText}>Your QR Code</Text>
-                    <Text style={styles.qrCodeSubtext}>
-                      {userProfile?.firstName} {userProfile?.lastName}
-                    </Text>
-                    <Text style={styles.qrCodePhone}>
-                      {userProfile?.phoneNumber || 'No phone number'}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.receiveInfo}>
-                  <Text style={styles.receiveTitle}>Share your QR code</Text>
-                  <Text style={styles.receiveDescription}>
-                    Show this QR code to someone to receive money directly to your Smart Wallet
+                {/* Avatar */}
+                <View style={styles.qrAvatarCircle}>
+                  <Text style={styles.qrAvatarText}>
+                    {(userProfile?.firstName?.[0] || '?').toUpperCase()}{(userProfile?.lastName?.[0] || '').toUpperCase()}
                   </Text>
                 </View>
 
+                {/* Name & Phone */}
+                <Text style={styles.qrUserName}>
+                  {userProfile?.firstName} {userProfile?.lastName}
+                </Text>
+                <Text style={styles.qrUserPhone}>
+                  {userProfile?.phoneNumber || 'No phone number'}
+                </Text>
+
+                {/* QR Card */}
+                <View style={styles.qrCard}>
+                  <QRCode
+                    value={qrCodeData || `smartwallet:${userProfile?.phoneNumber || 'unknown'}`}
+                    size={210}
+                    color="#1a1a2e"
+                    backgroundColor="#fff"
+                  />
+                  <View style={styles.qrCardBadge}>
+                    <Ionicons name="wallet" size={12} color="#667eea" />
+                    <Text style={styles.qrCardBadgeText}>Smart Wallet</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.qrHint}>📲 Ask them to scan this code to send you money</Text>
+
+                {/* Switch to Scan */}
                 <TouchableOpacity
                   style={styles.scannerModeButton}
                   onPress={() => setScannerMode('scan')}
@@ -3500,96 +3508,96 @@ const styles = StyleSheet.create({
   // Receive Mode Styles
   receiveContainer: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: '#0f0f1a',
+  },
+  qrHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 20,
+    paddingTop: 56,
+    paddingBottom: 16,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   receiveContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 30,
+    paddingBottom: 30,
+    gap: 14,
   },
-  qrCodeContainer: {
-    alignItems: 'center',
-    marginBottom: 40,
-  },
-  qrCodeDisplay: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 10,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  qrCodeInfo: {
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  qrCodeGeneratedText: {
-    fontSize: 12,
-    color: '#667eea',
-    fontWeight: 'bold',
-    marginTop: 10,
-  },
-  qrCodePlaceholder: {
-    width: 200,
-    height: 200,
-    backgroundColor: '#fff',
-    borderRadius: 20,
+  qrAvatarCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#667eea',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
-    shadowColor: '#000',
+    shadowColor: '#667eea',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
     elevation: 10,
+    marginBottom: 4,
   },
-  qrCodeIconContainer: {
-    width: 80,
-    height: 80,
-    backgroundColor: '#F0F4FF',
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  qrCodeText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1F2937',
-    marginTop: 10,
-  },
-  qrCodeSubtext: {
-    fontSize: 16,
-    color: '#667eea',
-    fontWeight: '600',
-    marginTop: 5,
-  },
-  qrCodePhone: {
-    fontSize: 14,
-    color: '#8B5CF6',
-    marginTop: 3,
-    fontWeight: '500',
-  },
-  receiveInfo: {
-    alignItems: 'center',
-    marginBottom: 40,
-  },
-  receiveTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
+  qrAvatarText: {
+    fontSize: 26,
+    fontWeight: '700',
     color: '#fff',
-    marginBottom: 10,
+    letterSpacing: 1,
   },
-  receiveDescription: {
+  qrUserName: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#fff',
+    letterSpacing: 0.3,
+  },
+  qrUserPhone: {
     fontSize: 14,
-    color: '#ccc',
+    color: 'rgba(255,255,255,0.55)',
+    fontWeight: '500',
+    letterSpacing: 0.5,
+    marginTop: -6,
+  },
+  qrCard: {
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 20,
+    alignItems: 'center',
+    shadowColor: '#667eea',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 20,
+    marginVertical: 6,
+  },
+  qrCardBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 14,
+    backgroundColor: '#F0F4FF',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  qrCardBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#667eea',
+    letterSpacing: 0.3,
+  },
+  qrHint: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.45)',
     textAlign: 'center',
-    lineHeight: 20,
+    fontWeight: '400',
+    letterSpacing: 0.2,
+    maxWidth: 260,
   },
 
   // Profile Modal Styles
