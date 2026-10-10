@@ -12,6 +12,8 @@ import NotificationPermissionScreen from '../screens/NotificationPermissionScree
 import SignupScreen from '../screens/SignupScreen';
 import TransactionDetailsScreen from '../screens/TransactionDetailsScreen';
 import { checkOnboardingState, clearOnboarding, initDebugUtils } from '../utils/debugUtils';
+import { useTheme } from '../contexts/ThemeContext';
+import { DefaultTheme, DarkTheme } from '@react-navigation/native';
 
 // Test if DashboardScreen can be imported
 console.log('AppNavigator: Testing imports...');
@@ -22,6 +24,7 @@ console.log('AppNavigator: SignupScreen imported:', SignupScreen);
 const Stack = createNativeStackNavigator();
 
 const AppNavigator = () => {
+  const { isDarkMode, colors } = useTheme();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isFirstTime, setIsFirstTime] = useState(true);
@@ -171,8 +174,28 @@ const AppNavigator = () => {
     return null;
   }
 
+  const navTheme = isDarkMode ? {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      background: colors.background,
+      card: colors.card,
+      text: colors.text,
+      border: colors.border,
+    },
+  } : {
+    ...DefaultTheme,
+    colors: {
+      ...DefaultTheme.colors,
+      background: colors.background,
+      card: colors.card,
+      text: colors.text,
+      border: colors.border,
+    },
+  };
+
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{

@@ -42,8 +42,12 @@ import {
   Poppins_700Bold,
   useFonts as usePoppins,
 } from '@expo-google-fonts/poppins';
+import { useTheme } from '../contexts/ThemeContext';
 
 const DashboardScreen = ({ navigation, route }) => {
+  const { themeMode, updateTheme, isDarkMode, colors } = useTheme();
+  
+  const styles = getStyles(colors, isDarkMode);
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [expenses, setExpenses] = useState([]);
@@ -1856,7 +1860,7 @@ const DashboardScreen = ({ navigation, route }) => {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Smart Paste (iOS/Bank SMS)</Text>
               <TextInput
-                style={[styles.input, { backgroundColor: '#f0f8ff', borderColor: '#87cefa' }]}
+                style={[styles.input, { backgroundColor: colors.background, borderColor: '#87cefa' }]}
                 placeholder="Paste bank/wallet SMS to auto-fill..."
                 placeholderTextColor="#666"
                 multiline
@@ -2308,6 +2312,49 @@ const DashboardScreen = ({ navigation, route }) => {
               </View>
             </View>
 
+            {/* Appearance Settings */}
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Appearance</Text>
+              
+              <View style={styles.profileInfoItem}>
+                <Text style={styles.profileInfoLabel}>Theme Mode</Text>
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                  {['system', 'light', 'dark'].map((mode) => (
+                    <TouchableOpacity
+                      key={mode}
+                      onPress={() => updateTheme(mode)}
+                      style={[
+                        {
+                          flex: 1,
+                          paddingVertical: 12,
+                          alignItems: 'center',
+                          borderRadius: 12,
+                          borderWidth: 1.5,
+                          borderColor: themeMode === mode ? '#4F46E5' : '#E2E8F0',
+                          backgroundColor: themeMode === mode ? '#EEF2FF' : '#F8FAFC'
+                        }
+                      ]}
+                    >
+                      <Ionicons 
+                        name={mode === 'system' ? 'phone-portrait-outline' : mode === 'dark' ? 'moon' : 'sunny'} 
+                        size={20} 
+                        color={themeMode === mode ? '#4F46E5' : '#64748B'} 
+                        style={{ marginBottom: 4 }}
+                      />
+                      <Text style={{
+                        fontSize: 13,
+                        fontWeight: themeMode === mode ? '700' : '500',
+                        color: themeMode === mode ? '#4F46E5' : '#64748B',
+                        textTransform: 'capitalize'
+                      }}>
+                        {mode}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </View>
+
             {/* Biometric Settings */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>{t('biometricAccess')}</Text>
@@ -2517,7 +2564,7 @@ const DashboardScreen = ({ navigation, route }) => {
                         width={Dimensions.get('window').width - 80}
                         height={200}
                         chartConfig={{
-                          backgroundColor: '#ffffff',
+                          backgroundColor: colors.card,
                           backgroundGradientFrom: '#ffffff',
                           backgroundGradientTo: '#ffffff',
                           color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
@@ -2557,7 +2604,7 @@ const DashboardScreen = ({ navigation, route }) => {
                       width={Dimensions.get('window').width - 80}
                       height={220}
                       chartConfig={{
-                        backgroundColor: '#ffffff',
+                        backgroundColor: colors.card,
                         backgroundGradientFrom: '#ffffff',
                         backgroundGradientTo: '#ffffff',
                         decimalPlaces: 0,
@@ -3028,19 +3075,19 @@ const DashboardScreen = ({ navigation, route }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (colors, isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FF', // Light purple tint
+    backgroundColor: colors.background, // Light purple tint
   },
   scrollView: {
     flex: 1,
-    backgroundColor: '#F8F9FF',
+    backgroundColor: colors.background,
   },
 
   // Header Styles
   header: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 30,
@@ -3061,13 +3108,13 @@ const styles = StyleSheet.create({
   },
   greeting: {
     fontSize: 14,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
   },
   userName: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     fontFamily: 'System',
     marginTop: 4,
   },
@@ -3075,7 +3122,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#F0F4FF', // Light purple
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF', // Light purple
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -3084,7 +3131,7 @@ const styles = StyleSheet.create({
 
   // Balance Card
   balanceCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     margin: 20,
     padding: 25,
     borderRadius: 20,
@@ -3104,21 +3151,21 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     fontSize: 16,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
   },
   refreshButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F0F4FF', // Light purple
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF', // Light purple
     justifyContent: 'center',
     alignItems: 'center',
   },
   balanceAmount: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     fontFamily: 'System',
     marginBottom: 20,
   },
@@ -3131,7 +3178,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
     marginBottom: 4,
   },
@@ -3156,7 +3203,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
     marginBottom: 15,
   },
@@ -3171,7 +3218,7 @@ const styles = StyleSheet.create({
   },
   quickActionCard: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     padding: 16,
     borderRadius: 16,
     alignItems: 'center',
@@ -3181,7 +3228,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#F0F4FF',
+    borderColor: colors.border,
     minHeight: 90,
   },
   quickActionCardPlaceholder: {
@@ -3203,7 +3250,7 @@ const styles = StyleSheet.create({
   quickActionText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
     textAlign: 'center',
     marginTop: 2,
@@ -3211,7 +3258,7 @@ const styles = StyleSheet.create({
 
   // Transactions
   transactionsSection: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     marginHorizontal: 20,
     marginBottom: 25,
     borderRadius: 20,
@@ -3232,7 +3279,7 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     fontSize: 14,
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontWeight: '600',
     fontFamily: 'System',
   },
@@ -3243,13 +3290,13 @@ const styles = StyleSheet.create({
   emptyStateText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
     marginTop: 10,
   },
   emptyStateSubtext: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     fontFamily: 'System',
     marginTop: 4,
   },
@@ -3258,7 +3305,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F4FF',
+    borderBottomColor: colors.border,
     gap: 12,
   },
   transactionItemLast: {
@@ -3282,7 +3329,7 @@ const styles = StyleSheet.create({
   transactionDescription: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#1A1A2E',
+    color: colors.text,
     letterSpacing: -0.2,
   },
   transactionMeta: {
@@ -3302,7 +3349,7 @@ const styles = StyleSheet.create({
   },
   transactionDate: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     fontWeight: '400',
   },
   transactionRight: {
@@ -3335,7 +3382,7 @@ const styles = StyleSheet.create({
     color: '#059669',
   },
   expenseTag: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: isDark ? '#7F1D1D' : '#FEE2E2',
     color: '#DC2626',
   },
 
@@ -3345,7 +3392,7 @@ const styles = StyleSheet.create({
     marginBottom: 25,
   },
   spendingCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     padding: 20,
     borderRadius: 16,
     shadowColor: '#667eea',
@@ -3354,24 +3401,24 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#F0F4FF',
+    borderColor: colors.border,
   },
   spendingLabel: {
     fontSize: 14,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
     marginBottom: 8,
   },
   spendingAmount: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     fontFamily: 'System',
     marginBottom: 15,
   },
   spendingBar: {
     height: 8,
-    backgroundColor: '#F0F4FF', // Light purple
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF', // Light purple
     borderRadius: 4,
     marginBottom: 8,
   },
@@ -3382,14 +3429,14 @@ const styles = StyleSheet.create({
   },
   spendingLimit: {
     fontSize: 12,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     fontFamily: 'System',
   },
 
   // Modal Styles
   modalContainer: {
     flex: 1,
-    backgroundColor: '#F8F9FF', // Light purple tint
+    backgroundColor: colors.background, // Light purple tint
   },
   modalHeader: {
     flexDirection: 'row',
@@ -3397,12 +3444,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F4FF', // Light purple
+    borderBottomColor: colors.border, // Light purple
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
   },
   modalContent: {
     flex: 1,
@@ -3414,23 +3461,23 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     marginBottom: 8,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#F0F4FF', // Light purple
+    borderColor: colors.border, // Light purple
     borderRadius: 12,
     padding: 16,
     fontSize: 16,
-    color: '#1F2937',
-    backgroundColor: '#fff',
+    color: colors.text,
+    backgroundColor: colors.card,
   },
   categoryChip: {
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#F0F4FF', // Light purple
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF', // Light purple
     marginRight: 10,
   },
   categoryChipSelected: {
@@ -3438,21 +3485,21 @@ const styles = StyleSheet.create({
   },
   categoryChipText: {
     fontSize: 14,
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
   },
   paymentMethod: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#F8F9FF', // Light purple
+    backgroundColor: colors.background, // Light purple
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#F0F4FF', // Light purple
+    borderColor: colors.border, // Light purple
   },
   paymentMethodSelected: {
     borderColor: '#667eea',
-    backgroundColor: '#F0F4FF', // Light purple
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF', // Light purple
   },
   paymentMethodIcon: {
     fontSize: 20,
@@ -3461,7 +3508,7 @@ const styles = StyleSheet.create({
   paymentMethodName: {
     flex: 1,
     fontSize: 16,
-    color: '#1F2937',
+    color: colors.text,
   },
   submitButton: {
     backgroundColor: '#667eea',
@@ -3484,12 +3531,12 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#667eea', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     marginTop: 20,
   },
   successMessage: {
     fontSize: 16,
-    color: '#8B5CF6', // Purple accent
+    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
     marginTop: 8,
   },
 
@@ -3635,7 +3682,7 @@ const styles = StyleSheet.create({
     marginTop: -6,
   },
   qrCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 24,
     padding: 20,
     alignItems: 'center',
@@ -3651,7 +3698,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     marginTop: 14,
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
@@ -3659,7 +3706,7 @@ const styles = StyleSheet.create({
   qrCardBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     letterSpacing: 0.3,
   },
   qrHint: {
@@ -3676,7 +3723,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 30,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F4FF',
+    borderBottomColor: colors.border,
   },
   profileAvatar: {
     width: 80,
@@ -3690,12 +3737,12 @@ const styles = StyleSheet.create({
   profileName: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 5,
   },
   profileEmail: {
     fontSize: 14,
-    color: '#8B5CF6',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
   },
   profileSection: {
     paddingVertical: 20,
@@ -3703,7 +3750,7 @@ const styles = StyleSheet.create({
   profileSectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     marginBottom: 15,
   },
   profileInfoItem: {
@@ -3712,16 +3759,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F4FF',
+    borderBottomColor: colors.border,
   },
   profileInfoLabel: {
     fontSize: 14,
-    color: '#8B5CF6',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     fontWeight: '600',
   },
   profileInfoValue: {
     fontSize: 14,
-    color: '#1F2937',
+    color: colors.text,
     fontWeight: '500',
   },
   statsGrid: {
@@ -3731,7 +3778,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
     padding: 20,
     borderRadius: 12,
     alignItems: 'center',
@@ -3739,7 +3786,7 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     marginBottom: 5,
   },
   logoutButton: {
@@ -3762,28 +3809,28 @@ const styles = StyleSheet.create({
   biometricUnavailableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     gap: 10,
   },
   biometricUnavailableText: {
     flex: 1,
     fontSize: 14,
-    color: '#999',
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   biometricRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     padding: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   biometricRowLeft: {
     flexDirection: 'row',
@@ -3793,12 +3840,12 @@ const styles = StyleSheet.create({
   biometricRowTitle: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 2,
   },
   biometricRowSubtitle: {
     fontSize: 13,
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   biometricSwitchTrack: {
     width: 50,
@@ -3816,7 +3863,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.2,
@@ -3828,11 +3875,11 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
   },
   biometricContainer: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderRadius: 12,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   biometricTypeInfo: {
     marginBottom: 16,
@@ -3841,7 +3888,7 @@ const styles = StyleSheet.create({
   biometricTypeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EEF2FF',
+    backgroundColor: isDark ? '#3730A3' : '#EEF2FF',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -3850,19 +3897,19 @@ const styles = StyleSheet.create({
   biometricTypeBadgeText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     marginLeft: 6,
   },
   biometricTypeDescription: {
     fontSize: 13,
-    color: '#64748B',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   testBiometricButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#EEF2FF',
+    backgroundColor: isDark ? '#3730A3' : '#EEF2FF',
     borderRadius: 10,
     paddingVertical: 12,
     marginTop: 12,
@@ -3872,7 +3919,7 @@ const styles = StyleSheet.create({
   testBiometricButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     marginLeft: 8,
   },
   biometricStatusInfo: {
@@ -3881,11 +3928,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
   },
   biometricStatusText: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginLeft: 6,
   },
 
@@ -3900,21 +3947,21 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     alignItems: 'center',
     marginHorizontal: 4,
   },
   languageOptionSelected: {
     borderColor: '#667eea',
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
   },
   languageOptionText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   languageOptionTextSelected: {
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     fontWeight: '600',
   },
 
@@ -3926,8 +3973,8 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#fff',
+    borderColor: colors.border,
+    backgroundColor: colors.card,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -3936,7 +3983,7 @@ const styles = StyleSheet.create({
   },
   languageDropdownText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontWeight: '500',
     flex: 1,
   },
@@ -3945,10 +3992,10 @@ const styles = StyleSheet.create({
     top: '100%',
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -3959,29 +4006,29 @@ const styles = StyleSheet.create({
   languageDropdownItem: {
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.border,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   languageDropdownItemSelected: {
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
     borderBottomColor: '#667eea',
   },
   languageDropdownItemText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontWeight: '500',
     textAlign: 'left',
     flex: 1,
   },
   languageDropdownItemTextSelected: {
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     fontWeight: '600',
   },
   languageDropdownItemEnglish: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     fontStyle: 'italic',
     textAlign: 'right',
   },
@@ -3995,7 +4042,7 @@ const styles = StyleSheet.create({
   },
   analyticsCard: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
@@ -4007,7 +4054,7 @@ const styles = StyleSheet.create({
   },
   analyticsLabel: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginBottom: 4,
     textAlign: 'center',
   },
@@ -4027,11 +4074,11 @@ const styles = StyleSheet.create({
   analyticsSectionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 16,
   },
   budgetContainer: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -4042,7 +4089,7 @@ const styles = StyleSheet.create({
   },
   budgetBar: {
     height: 8,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.background,
     borderRadius: 4,
     marginBottom: 8,
   },
@@ -4052,14 +4099,14 @@ const styles = StyleSheet.create({
   },
   budgetText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   categoryItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -4075,12 +4122,12 @@ const styles = StyleSheet.create({
   categoryName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 4,
   },
   categoryCount: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   categoryAmount: {
     alignItems: 'flex-end',
@@ -4088,18 +4135,18 @@ const styles = StyleSheet.create({
   categoryValue: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 2,
   },
   categoryPercentage: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   insightItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -4111,21 +4158,21 @@ const styles = StyleSheet.create({
   },
   insightLabel: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   insightValue: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
   },
   trendIncreasing: {
     color: '#10B981',
   },
   trendStable: {
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   budgetSettings: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     shadowColor: '#000',
@@ -4137,12 +4184,12 @@ const styles = StyleSheet.create({
   budgetLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 12,
   },
   budgetInput: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
@@ -4152,12 +4199,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.background,
     borderRadius: 8,
   },
   budgetAlertText: {
     fontSize: 14,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginLeft: 8,
   },
   noAnalytics: {
@@ -4169,20 +4216,20 @@ const styles = StyleSheet.create({
   noAnalyticsText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textSecondary,
     marginTop: 16,
     textAlign: 'center',
   },
   noAnalyticsSubtext: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     marginTop: 8,
     textAlign: 'center',
     paddingHorizontal: 40,
   },
   noDataText: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     textAlign: 'center',
     fontStyle: 'italic',
   },
@@ -4203,7 +4250,7 @@ const styles = StyleSheet.create({
   },
   successMessage: {
     fontSize: 16,
-    color: '#64748B',
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   sendButton: {
@@ -4228,7 +4275,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     alignItems: 'center',
   },
   paymentMethodSelected: {
@@ -4238,7 +4285,7 @@ const styles = StyleSheet.create({
   paymentMethodText: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   paymentMethodTextSelected: {
     color: '#fff',
@@ -4305,14 +4352,14 @@ const styles = StyleSheet.create({
   footerActionText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     textAlign: 'center',
     letterSpacing: 0.3,
   },
   smartyHeaderButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EEF2FF',
+    backgroundColor: isDark ? '#3730A3' : '#EEF2FF',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
@@ -4373,13 +4420,13 @@ const styles = StyleSheet.create({
   stepTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     textAlign: 'center',
     marginBottom: 8,
   },
   stepSubtitle: {
     fontSize: 16,
-    color: '#64748B',
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: 40,
   },
@@ -4396,7 +4443,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sendButtonSecondary: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.background,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -4404,12 +4451,12 @@ const styles = StyleSheet.create({
     minWidth: 100,
   },
   sendButtonTextSecondary: {
-    color: '#64748B',
+    color: colors.textSecondary,
     fontSize: 16,
     fontWeight: '600',
   },
   confirmCard: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.background,
     borderRadius: 12,
     padding: 20,
     marginBottom: 30,
@@ -4420,19 +4467,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.border,
   },
   confirmRowLast: {
     borderBottomWidth: 0,
   },
   confirmLabel: {
     fontSize: 16,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontWeight: '500',
   },
   confirmValue: {
     fontSize: 16,
-    color: '#1F2937',
+    color: colors.text,
     fontWeight: '600',
   },
   confirmValueAmount: {
@@ -4452,13 +4499,13 @@ const styles = StyleSheet.create({
   currencySymbol: {
     fontSize: 32,
     fontWeight: 'bold',
-    color: '#667eea',
+    color: isDark ? '#A78BFA' : '#8B5CF6',
     marginRight: 8,
   },
   amountDisplay: {
     fontSize: 48,
     fontWeight: 'bold',
-    color: '#1F2937',
+    color: colors.text,
     minWidth: 150,
     textAlign: 'center',
   },
@@ -4472,7 +4519,7 @@ const styles = StyleSheet.create({
   },
   dialButton: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 20,
     alignItems: 'center',
@@ -4484,12 +4531,12 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   dialButtonText: {
     fontSize: 24,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
   },
 
   // Purpose Dropdown Styles
@@ -4497,7 +4544,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 2,
     borderColor: '#667eea',
     borderRadius: 12,
@@ -4511,7 +4558,7 @@ const styles = StyleSheet.create({
   },
   purposeDropdownText: {
     fontSize: 16,
-    color: '#1F2937',
+    color: colors.text,
     fontWeight: '600',
     flex: 1,
   },
@@ -4520,7 +4567,7 @@ const styles = StyleSheet.create({
     top: '100%',
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     borderWidth: 2,
     borderColor: '#667eea',
@@ -4539,17 +4586,17 @@ const styles = StyleSheet.create({
   purposeDropdownItem: {
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
   },
   purposeDropdownItemSelected: {
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
     borderBottomColor: '#667eea',
   },
   purposeDropdownItemText: {
     fontSize: 16,
-    color: '#1F2937',
+    color: colors.text,
     fontWeight: '600',
     marginLeft: 8,
   },
@@ -4561,20 +4608,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.border,
   },
   expenseInfo: {
     flex: 1,
   },
   expenseDescription: {
     fontSize: 16,
-    color: '#1F2937',
+    color: colors.text,
     fontWeight: '600',
     marginBottom: 4,
   },
   expenseDate: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textSecondary,
   },
   expenseAmount: {
     alignItems: 'flex-end',
@@ -4587,7 +4634,7 @@ const styles = StyleSheet.create({
   },
   expenseCategory: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textSecondary,
   },
 
 });

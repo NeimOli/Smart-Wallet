@@ -18,6 +18,7 @@ import {
   View
 } from 'react-native';
 import { db } from '../firebase/config';
+import { useTheme } from '../contexts/ThemeContext';
 import { askSmartyAI } from '../services/grokChatService';
 
 const { width, height } = Dimensions.get('window');
@@ -47,6 +48,7 @@ const QUICK_SUGGESTIONS_NP = [
 ];
 
 const SmartyChatModal = ({
+
   visible,
   onClose,
   userProfile,
@@ -59,6 +61,8 @@ const SmartyChatModal = ({
   onViewAnalytics,
   onViewAllTransactions
 }) => {
+  const { colors, isDarkMode } = useTheme();
+  const styles = getStyles(colors, isDarkMode);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -556,14 +560,14 @@ const SmartyChatModal = ({
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (colors, isDark) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -571,9 +575,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: colors.border,
     shadowColor: '#4F46E5',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
@@ -620,11 +624,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 19,
     fontWeight: '800',
-    color: '#0F172A',
+    color: colors.text,
     letterSpacing: -0.3,
   },
   aiTag: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: isDark ? '#3730A3' : '#EEF2FF',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -639,7 +643,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontWeight: '500',
     marginTop: 2,
   },
@@ -652,7 +656,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.background,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -660,14 +664,14 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.background,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 2,
   },
   quickPromptSection: {
     paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
@@ -676,12 +680,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   quickPromptChip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -703,7 +707,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: isDark ? '#064E3B' : '#DCFCE7',
     borderWidth: 1,
     borderColor: '#BBF7D0',
     borderRadius: 12,
@@ -716,7 +720,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: isDark ? '#064E3B' : '#DCFCE7',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -765,10 +769,10 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   assistantBubble: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 4,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
   },
   userBubble: {
     backgroundColor: '#4F46E5',
@@ -796,7 +800,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   assistantBoldText: {
-    color: '#0F172A',
+    color: colors.text,
     fontWeight: '800',
   },
   userBoldText: {
@@ -856,12 +860,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -870,7 +874,7 @@ const styles = StyleSheet.create({
   },
   typingText: {
     fontSize: 13,
-    color: '#64748B',
+    color: colors.textSecondary,
     fontStyle: 'italic',
     fontWeight: '500',
     letterSpacing: 0.1,
@@ -881,9 +885,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: Platform.OS === 'ios' ? 20 : 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: colors.border,
     gap: 10,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },
@@ -893,7 +897,7 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.background,
     borderRadius: 22,
     borderWidth: 1.5,
     borderColor: '#DDE3EE',
@@ -902,7 +906,7 @@ const styles = StyleSheet.create({
     paddingBottom: 11,
     fontSize: 15,
     fontWeight: '500',
-    color: '#0F172A',
+    color: colors.text,
     maxHeight: 110,
     minHeight: 46,
     lineHeight: 21,
@@ -938,7 +942,7 @@ const styles = StyleSheet.create({
   },
   ticketModalCard: {
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderRadius: 24,
     padding: 22,
     shadowColor: '#000',
@@ -957,21 +961,21 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: isDark ? '#7F1D1D' : '#FEE2E2',
     justifyContent: 'center',
     alignItems: 'center',
   },
   ticketTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0F172A',
+    color: colors.text,
     flex: 1,
     marginLeft: 10,
     letterSpacing: -0.2,
   },
   ticketDesc: {
     fontSize: 13.5,
-    color: '#475569',
+    color: colors.textSecondary,
     lineHeight: 19,
     marginBottom: 8,
   },
@@ -983,14 +987,14 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   ticketInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14.5,
-    color: '#0F172A',
+    color: colors.text,
   },
   ticketTextArea: {
     height: 95,
@@ -1007,12 +1011,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: 12,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.background,
   },
   ticketCancelText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   ticketSubmitBtn: {
     paddingHorizontal: 22,
