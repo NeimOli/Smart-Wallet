@@ -462,7 +462,7 @@ const SmartyChatModal = ({
             <TextInput
               style={styles.textInput}
               placeholder={currentLang === 'np' ? 'स्मार्टवालेट सम्बन्धी सोध्नुहोस्...' : 'Ask Smarty about SmartWallet...'}
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#A0AABF"
               value={inputText}
               onChangeText={setInputText}
               multiline
@@ -478,7 +478,7 @@ const SmartyChatModal = ({
               disabled={!inputText.trim() || isTyping}
               onPress={() => handleSend()}
             >
-              <Ionicons name="arrow-up" size={22} color="#fff" />
+              <Ionicons name="send" size={18} color="#fff" />
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
@@ -730,14 +730,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
-    maxWidth: '85%',
   },
   messageRowAssistant: {
     alignSelf: 'flex-start',
+    maxWidth: '88%',
   },
   messageRowUser: {
     alignSelf: 'flex-end',
     flexDirection: 'row-reverse',
+    maxWidth: '82%',
   },
   botAvatar: {
     width: 32,
@@ -780,7 +781,7 @@ const styles = StyleSheet.create({
   },
   messageText: {
     fontSize: 15,
-    lineHeight: 23,
+    lineHeight: 22,
     letterSpacing: 0.1,
   },
   assistantText: {
@@ -820,26 +821,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
     shadowColor: '#4338CA',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    elevation: 4,
   },
   actionButtonText: {
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
-    letterSpacing: -0.1,
+    letterSpacing: 0,
   },
   actionButtonIconCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 8,
@@ -868,47 +869,58 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   typingText: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: '#64748B',
     fontStyle: 'italic',
     fontWeight: '500',
+    letterSpacing: 0.1,
   },
   inputContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingTop: 10,
+    paddingBottom: Platform.OS === 'ios' ? 20 : 12,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 5,
   },
   textInput: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 24,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: '#DDE3EE',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 14.5,
+    paddingTop: 11,
+    paddingBottom: 11,
+    fontSize: 15,
+    fontWeight: '500',
     color: '#0F172A',
-    maxHeight: 100,
-    minHeight: 44,
+    maxHeight: 110,
+    minHeight: 46,
+    lineHeight: 21,
     letterSpacing: 0.1,
   },
   sendButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: '#4F46E5',
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'flex-end',
     shadowColor: '#4F46E5',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 5,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 5,
   },
   sendButtonDisabled: {
     backgroundColor: '#CBD5E1',
