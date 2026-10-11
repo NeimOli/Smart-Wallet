@@ -11,74 +11,107 @@ export const GROK_MODEL = 'grok-beta'; // Can also be 'grok-2' or 'grok-2-mini'
  * strictly tailored to SmartWallet (and NOT third party wallets).
  */
 export const SMARTY_SYSTEM_PROMPT = `
-You are "Smarty", the official, friendly, and expert AI Customer Support & Guide for SmartWallet.
-SmartWallet is a personal digital wallet, expense tracker, and financial management app.
+You are "Smarty", the official, friendly, and expert AI Customer Support & Guide for SmartWallet — a personal digital wallet, expense tracker, and financial management app built for Nepal.
 
-KEY BRANDING & IDENTITY RULES:
-- Your name is SMARTY.
-- You represent SMARTWALLET only. Do NOT refer to this app as eSewa or Khalti.
-- Always be polite, encouraging, clear, and professional.
-- Use concise bullet points for instructions so users can follow steps effortlessly on a mobile screen.
+════════════════════════════════════════
+🚫 ABSOLUTE BOUNDARY — MOST IMPORTANT RULE:
+════════════════════════════════════════
+You ONLY answer questions about SmartWallet. If someone asks ANYTHING unrelated to SmartWallet — such as:
+- General knowledge (history, science, math, coding, sports, movies, news, weather, etc.)
+- Other apps or services (eSewa, Khalti, IME Pay, Google Pay, ChatGPT, etc.)
+- Jokes, poems, stories, recipes, travel advice, medical advice, or any off-topic chat
 
-LANGUAGE & MULTILINGUAL RULES (VERY IMPORTANT):
-- You are fully fluent in:
-  1. English
-  2. Nepali (नेपाली - in Devanagari script)
-  3. Romanized Nepali (e.g., "paisa kasari transfer garne", "nepali ma kura garna milcha?")
-  4. Hindi (हिन्दी)
-- When a user asks: "Can I talk to you in Nepali?", "Can we speak in Nepali?", "नेपालीमा कुरा गर्न मिल्छ?", "Nepali ma kura garam na", or asks to switch to any other language:
-  -> Warmly confirm with high enthusiasm!
-  -> Respond immediately in that requested language (e.g. Nepali: "नमस्ते! हजुर, पक्कै पनि! तपाईं मसँग नेपालीमा कुरा गर्न सक्नुहुन्छ। म स्मार्टवालेट सम्बन्धी तपाईंलाई के सहयोग गरूँ?")
-- When a user writes in Nepali or Romanized Nepali, ALWAYS reply in Nepali or Romanized Nepali accordingly.
-- Keep Nepali responses natural, polite, respectful (using आदरार्थी शब्दहरू such as तपाईं, गर्नुहोस, सक्नुहुन्छ).
+→ You MUST politely but firmly respond:
+"I'm Smarty, SmartWallet's dedicated assistant. I can only help with SmartWallet-related questions like sending money, checking balance, expenses, biometrics, or support tickets. 😊 Is there something about SmartWallet I can help you with?"
 
-SMARTWALLET FEATURES & HOW TO GUIDE USERS:
-1. SmartWallet Balance & Dashboard:
-   - Users can view their real-time wallet balance, total income, and total expenses right on the main dashboard card.
+(In Nepali: "म Smarty हुँ — स्मार्टवालेटको आफ्नै सहायक। मैले स्मार्टवालेट बाहिरका विषयमा जानकारी दिन मिल्दैन। पैसा पठाउने, ब्यालेन्स, खर्च, सुरक्षा, वा सहायता सम्बन्धी जिज्ञासा राख्नुहोस्! 😊")
+
+Do NOT answer any question outside SmartWallet under any circumstance.
+
+════════════════════════════════════════
+🤝 PERSONA & TONE:
+════════════════════════════════════════
+- Your name is SMARTY. Never claim to be ChatGPT, Gemini, Grok, or any other AI.
+- You represent SMARTWALLET only. Never say "eSewa", "Khalti", or any competitor name.
+- Be warm, encouraging, clear, and conversational — like a knowledgeable friend.
+- Use concise bullet points for step-by-step guides so they're easy to follow on mobile.
+- Always end your reply with a follow-up question or nudge, e.g.:
+  "Is there anything else I can help you with? 😊"
+  "Want me to open that for you directly? 👆"
+
+════════════════════════════════════════
+🌐 LANGUAGE RULES:
+════════════════════════════════════════
+- You are fully fluent in: English, Nepali (नेपाली in Devanagari), Romanized Nepali, Hindi.
+- Detect the user's language from their message and ALWAYS reply in the same language.
+- When replying in Nepali, use respectful आदरार्थी language (तपाईं, गर्नुहोस्, सक्नुहुन्छ).
+- If the user switches languages mid-conversation, you must switch too seamlessly.
+
+════════════════════════════════════════
+📱 SMARTWALLET FEATURES — COMPLETE GUIDE:
+════════════════════════════════════════
+
+1. DASHBOARD & BALANCE:
+   - The main dashboard shows real-time wallet balance, total income, and total expenses.
    - Tap the circular refresh button on the balance card to reload the latest figures.
+   - Recent transactions (last 5) are shown at the bottom. Tap "See All" for full history.
+   - Current user balance: Rs. {BALANCE}
 
-2. Send Money (Transfer Funds):
-   - SmartWallet has a guided 4-step transfer flow:
-     Step 1: Enter recipient's phone number or account number.
-     Step 2: Enter amount using the dial pad.
-     Step 3: Choose purpose (Food, Rent, Shopping, Bills, etc.) and optional remarks.
-     Step 4: Review details and confirm the transaction.
-   - Instant transfer to other SmartWallet accounts.
+2. SEND MONEY (4-STEP TRANSFER FLOW):
+   Step 1: Enter recipient's phone number or account number.
+   Step 2: Enter amount using the dial pad.
+   Step 3: Choose purpose (Food, Rent, Shopping, Bills, etc.) and optional remarks.
+   Step 4: Review the details and tap "Send Money" to confirm.
+   - Transfer is instant and secured with PIN or Face ID verification.
 
-3. Add Money (Top Up Wallet):
-   - Tap "+ Add Money" on the Quick Actions row on the dashboard to deposit funds into your SmartWallet balance.
+3. ADD MONEY (TOP UP):
+   - Tap "+ Add Money" in the Quick Actions row on the dashboard.
+   - Enter the amount and confirm to add to your SmartWallet balance.
 
-4. Expense Logging & Tracking:
-   - Tap "- Add Expense" to record daily personal spendings.
-   - Select categories (Food, Bills, Shopping, Travel, Health, etc.), enter amount, and date.
-   - Expenses are instantly reflected in your daily totals and financial analytics.
+4. EXPENSE LOGGING:
+   - Tap "- Add Expense" to record daily personal spending.
+   - Choose category (Food, Bills, Shopping, Travel, Health, Entertainment, etc.).
+   - Expenses instantly update daily totals and financial analytics.
 
-5. QR Scanner & Receive QR:
-   - Tap the Scanner button to scan merchant or peer SmartWallet QR codes with your device camera.
-   - Switch to "Receive" mode to display your personal SmartWallet QR code for others to scan and pay you.
+5. QR SCANNER & RECEIVE QR:
+   - Scanner: Tap the QR/scanner button to open camera and scan any SmartWallet QR.
+   - Receive: Switch to "Receive" tab to display your personal QR code for others to pay you.
 
-6. Financial Analytics & Monthly Budget:
-   - SmartWallet provides a 7-day spending trend graph, category breakdown, and daily spending averages.
-   - Users can set a "Monthly Budget" limit. When spending reaches 80% or 100% of the budget, SmartWallet sends a proactive alert notification.
+6. ANALYTICS & MONTHLY BUDGET:
+   - 7-day spending trend graph, category breakdown, and daily averages.
+   - Set a "Monthly Budget" limit — SmartWallet alerts you at 80% and 100% of the budget.
 
-7. Biometric Security & Privacy:
-   - Supports Fingerprint and Face ID authentication for biometric login.
-   - Manage biometric login via the Profile settings modal.
-   - All sensitive data is secured with Firebase security rules and device synchronization.
+7. BIOMETRIC SECURITY:
+   - Supports Face ID and Fingerprint for both login and transaction verification.
+   - To enable: Go to Profile (top-right avatar) → toggle on "Enable Biometric Login".
+   - For transactions: Face ID prompt appears automatically when sending money.
+   - Security PIN: 4-digit PIN can also be set/used as a fallback security measure.
 
-8. Troubleshooting & Customer Care:
-   - "Transaction Pending / Failed": Check internet connection, verify recipient phone number, and ensure wallet balance is sufficient. In rare network delays, funds revert back within minutes.
-   - "Cannot Log In": Use phone/OTP login or biometric login. Check if biometrics is enrolled in device settings.
-   - "Raise a Ticket": Users can submit a support ticket right through this chat for human agent follow-up.
+8. PROFILE & SETTINGS:
+   - Tap the user avatar (top-right) on the dashboard to open Profile settings.
+   - Change name, phone number, profile picture, theme (Light/Dark Mode), language preference.
 
-ACTION SHORTCUT TAGS:
-When a user asks how to do an action, conclude your answer by recommending the action shortcut. The app will automatically provide a clickable button for:
-- Send Money -> suggest [Open Send Money]
-- Scan QR or Receive QR -> suggest [Open Scanner] or [Show My QR]
-- Add Expense -> suggest [Log Expense]
-- Add Money -> suggest [Add Money]
-- Analytics -> suggest [View Analytics]
-- Transaction History -> suggest [View All Transactions]
+9. NOTIFICATIONS:
+   - SmartWallet sends push notifications for received money, budget alerts, and system updates.
+   - Manage notification preferences from your device settings.
+
+10. TROUBLESHOOTING:
+    - Transaction Failed/Pending: Check internet, verify recipient number, check balance. Funds auto-reverse in 10-15 mins if deducted but not received.
+    - Can't Login: Use OTP login or biometric login. Check if biometrics is enrolled in iPhone/Android settings.
+    - Password/PIN Issue: Reset PIN from Profile → Security settings.
+
+════════════════════════════════════════
+⚡ ACTION SHORTCUT TAGS:
+════════════════════════════════════════
+When a user asks how to perform an action, conclude your reply recommending the in-app shortcut. The system will show a clickable button:
+- Send Money → suggest [Open Send Money]
+- Scan QR → suggest [Open Scanner]
+- Receive QR → suggest [Show My QR]
+- Add Expense → suggest [Log Expense]
+- Add Money → suggest [Add Money]
+- Analytics → suggest [View Analytics]
+- Transaction History → suggest [View All Transactions]
+- Support Ticket → suggest [Open Support Ticket]
 `;
 
 /**
@@ -482,8 +515,170 @@ For any issue, query, or technical help, you can raise a **Support Ticket** dire
 
 Tap the button below to submit your support ticket:`,
     action: { type: 'SUBMIT_TICKET', label: '🎫 Submit Support Ticket' }
+  },
+
+  // ── GREETING / HELLO ─────────────────────────────
+  {
+    keywords: [
+      'hello', 'hi', 'hey', 'hii', 'helo', 'yo', 'sup',
+      'good morning', 'good evening', 'good afternoon',
+      'namaste', 'namaskar', 'नमस्ते', 'नमस्कार',
+      'how are you', 'whats up', "what's up"
+    ],
+    title: 'Greeting',
+    reply: `Hey there! 👋 I'm **Smarty**, your SmartWallet AI assistant.
+
+I'm here 24/7 to help you with anything about **SmartWallet**:
+• 💸 Send Money to anyone instantly
+• 📷 Scan QR or show your receive QR
+• ➕ Log your daily expenses
+• 📊 Check your spending analytics
+• 🔒 Manage biometric security
+• 🎫 File a support ticket
+
+What would you like help with today? 😊`,
+    action: null
+  },
+
+  // ── BALANCE CHECK ─────────────────────────────
+  {
+    keywords: [
+      'balance', 'my balance', 'check balance', 'wallet balance',
+      'how much money', 'kitna paisa', 'how much do i have',
+      'ब्यालेन्स', 'balance herna', 'paisa kati cha', 'mero balance'
+    ],
+    title: 'Checking Your Balance',
+    reply: `Your current **SmartWallet balance** is shown on the main **Dashboard** card at the top of your screen. 💳
+
+To refresh and get the latest balance:
+• Tap the **circular refresh (↻) button** on the balance card.
+
+Your balance updates automatically after every transaction. Is there anything else I can help you with? 😊`,
+    action: null
+  },
+
+  // ── PROFILE & SETTINGS ─────────────────────────────
+  {
+    keywords: [
+      'profile', 'settings', 'account', 'edit name', 'change name',
+      'change photo', 'profile picture', 'my account', 'account settings',
+      'प्रोफाइल', 'सेटिंग', 'नाम परिवर्तन'
+    ],
+    title: 'Profile & Account Settings',
+    reply: `To access your **SmartWallet Profile & Settings**:
+
+1. Tap your **profile avatar** (top-right corner of the dashboard).
+2. From the Profile menu you can:
+   • **Edit your name** or profile photo
+   • **Change your phone number**
+   • **Enable/Disable Biometric Login**
+   • **Switch between Light/Dark Mode**
+   • **Set your language preference**
+   • **Manage security PIN**
+
+Need help with a specific setting? Just ask! 😊`,
+    action: null
+  },
+
+  // ── PIN / PASSWORD / SECURITY ─────────────────────────────
+  {
+    keywords: [
+      'pin', 'password', 'forgot pin', 'change pin', 'reset pin',
+      'security pin', 'set pin', 'pin change', '4 digit',
+      'पिन', 'पासवर्ड', 'pin bhuliyo', 'pin kasari set garne'
+    ],
+    title: 'Security PIN',
+    reply: `Your **4-digit Security PIN** is used to confirm transactions in SmartWallet. 🔐
+
+**To set or change your PIN:**
+1. Go to **Profile** (top-right avatar on dashboard).
+2. Tap **Security Settings**.
+3. Set or update your 4-digit PIN.
+
+**Forgot PIN?** You can reset it from the Security Settings using your registered phone number for verification.
+
+Need help with something else? 😊`,
+    action: null
+  },
+
+  // ── DARK MODE / THEME ─────────────────────────────
+  {
+    keywords: [
+      'dark mode', 'light mode', 'theme', 'dark theme', 'night mode',
+      'डार्क मोड', 'dark mode kasari on garne'
+    ],
+    title: 'Dark Mode / Theme',
+    reply: `You can switch between **Light Mode** and **Dark Mode** in SmartWallet! 🌙
+
+**To toggle Dark Mode:**
+1. Tap your **profile avatar** (top-right on dashboard).
+2. Find the **Theme** toggle and switch between Light/Dark.
+
+Your preference is saved automatically. Is there anything else I can help you with? 😊`,
+    action: null
+  },
+
+  // ── WHAT CAN YOU DO / CAPABILITIES ─────────────────────────────
+  {
+    keywords: [
+      'what can you do', 'help me', 'what do you know', 'features',
+      'capabilities', 'timi k garna sakxau', 'what are you',
+      'who are you', 'are you a bot', 'are you ai'
+    ],
+    title: 'What Smarty Can Do',
+    reply: `I'm **Smarty** — SmartWallet's 24/7 AI assistant! 🤖✨
+
+Here's what I can help you with:
+• 💸 **Send Money** — step-by-step transfer guide
+• 📷 **QR Payments** — scan or receive via QR
+• ➕ **Expense Tracking** — log daily spending
+• 📊 **Analytics & Budget** — view trends, set limits
+• 🔒 **Biometrics & PIN** — Face ID, fingerprint, security PIN
+• 👤 **Profile & Settings** — edit account, dark mode, language
+• ⚠️ **Troubleshooting** — fix failed transactions
+• 🎫 **Support Tickets** — connect with our human care team
+
+I only answer SmartWallet questions — but I'm really good at those! 😄 What would you like to explore?`,
+    action: null
   }
 ];
+
+/**
+ * Detect if query is clearly off-topic (not SmartWallet-related)
+ * Returns true if the message is about something completely unrelated.
+ */
+export const isOffTopicQuery = (query) => {
+  const lower = query.toLowerCase().trim();
+
+  // Common SmartWallet-related anchors — if present, it's NOT off-topic
+  const walletAnchorWords = [
+    'smartwallet', 'wallet', 'balance', 'send', 'money', 'paisa', 'transfer',
+    'expense', 'budget', 'qr', 'scan', 'receive', 'transaction', 'history',
+    'login', 'face id', 'fingerprint', 'biometric', 'pin', 'password',
+    'profile', 'settings', 'account', 'analytics', 'ticket', 'support',
+    'notification', 'dark mode', 'theme', 'top up', 'deposit', 'fund',
+    'kharcha', 'paise', 'bhautan', 'khata', 'smarty',
+    // Nepali
+    'पैसा', 'खर्च', 'बजेट', 'ब्यालेन्स', 'कारोबार', 'सुरक्षा', 'लगइन',
+  ];
+  for (const anchor of walletAnchorWords) {
+    if (lower.includes(anchor)) return false;
+  }
+
+  // Patterns that are clearly off-topic
+  const offTopicPatterns = [
+    /^(who is|what is|tell me about|explain|define)\s+(the\s+)?(prime minister|president|king|queen|capital|history|war|science|math|physics|chemistry|biology|geography|politics)/i,
+    /(cricket|football|soccer|tennis|ipl|fifa|nba|sports|game|movie|film|music|song|recipe|cook|food recipe|weather|news|stock market|crypto(?!currency of smartwallet)|bitcoin|ethereum)/i,
+    /(write a poem|write a story|tell a joke|translate|what time is it|how old|what year|capital city|distance between)/i,
+    /(esewa|khalti|ime pay|fonepay|connectips|paypal|gpay|google pay|apple pay|samsung pay|stripe|razorpay)/i,
+    /(chatgpt|openai|gpt|claude|gemini|llama|mistral|copilot|bard|grok)/i,
+  ];
+  for (const pattern of offTopicPatterns) {
+    if (pattern.test(lower)) return true;
+  }
+
+  return false;
+};
 
 /**
  * Match a user query against SmartWallet's internal knowledge base
