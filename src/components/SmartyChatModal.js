@@ -74,7 +74,7 @@ const SmartyChatModal = ({
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [currentLang, setCurrentLang] = useState(selectedLanguage === 'english' ? 'en' : 'np'); // 'en' or 'np'
+  const [currentLang, setCurrentLang] = useState('en'); // Default to English in the box
   const [showTicketModal, setShowTicketModal] = useState(false);
 
   // Ticket states
@@ -88,7 +88,7 @@ const SmartyChatModal = ({
   useEffect(() => {
     if (visible && messages.length === 0) {
       const name = userProfile?.firstName || 'Friend';
-      const isNp = currentLang === 'np' || selectedLanguage === 'nepali';
+      const isNp = currentLang === 'np';
       setMessages([
         {
           id: 'welcome-1',
@@ -101,7 +101,7 @@ const SmartyChatModal = ({
         }
       ]);
     }
-  }, [visible, userProfile, selectedLanguage]);
+  }, [visible, userProfile, currentLang]);
 
   // Scroll to end when messages change
   const scrollToBottom = () => {
