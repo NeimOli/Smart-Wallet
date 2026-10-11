@@ -38,6 +38,8 @@ import notificationService from '../utils/notifications';
 import { getTranslator } from '../utils/translations';
 import SmartyChatModal from '../components/SmartyChatModal';
 import {
+  Poppins_400Regular,
+  Poppins_500Medium,
   Poppins_600SemiBold,
   Poppins_700Bold,
   useFonts as usePoppins,
@@ -45,7 +47,7 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 
 const DashboardScreen = ({ navigation, route }) => {
-  const { themeMode, updateTheme, isDarkMode, colors } = useTheme();
+  const { themeMode, updateTheme, isDarkMode, isDark = isDarkMode, colors, systemColorScheme } = useTheme();
   
   const styles = getStyles(colors, isDarkMode);
   const [user, setUser] = useState(null);
@@ -331,6 +333,8 @@ const DashboardScreen = ({ navigation, route }) => {
   ];
 
   const [poppinsLoaded] = usePoppins({
+    Poppins_400Regular,
+    Poppins_500Medium,
     Poppins_600SemiBold,
     Poppins_700Bold,
   });
@@ -1852,7 +1856,7 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Expense</Text>
             <TouchableOpacity onPress={() => setShowExpenseModal(false)}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
@@ -1944,7 +1948,7 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Add Money</Text>
             <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
@@ -2174,7 +2178,7 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{t('profile')}</Text>
             <TouchableOpacity onPress={() => setShowProfileModal(false)}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
@@ -2312,46 +2316,115 @@ const DashboardScreen = ({ navigation, route }) => {
               </View>
             </View>
 
-            {/* Appearance Settings */}
-            <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>Appearance</Text>
-              
-              <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>Theme Mode</Text>
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                  {['system', 'light', 'dark'].map((mode) => (
+            {/* Appearance & Theme Settings */}
+            <View style={styles.themeSectionCard}>
+              <View style={styles.themeSectionHeader}>
+                <View style={styles.themeHeaderIconWrap}>
+                  <Ionicons name="color-palette-outline" size={20} color="#6366F1" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.themeSectionTitle, poppinsLoaded && { fontFamily: 'Poppins_700Bold' }]}>
+                    Appearance & Theme
+                  </Text>
+                  <Text style={[styles.themeSectionSubtitle, poppinsLoaded && { fontFamily: 'Poppins_400Regular' }]}>
+                    Choose how SmartWallet looks on your device
+                  </Text>
+                </View>
+              </View>
+
+              {/* Theme Options Cards */}
+              <View style={styles.themeButtonsRow}>
+                {[
+                  {
+                    id: 'system',
+                    title: 'System',
+                    subtitle: 'Auto Match',
+                    icon: 'phone-portrait-outline',
+                    activeIconColor: '#6366F1',
+                  },
+                  {
+                    id: 'light',
+                    title: 'Light',
+                    subtitle: 'Classic Day',
+                    icon: 'sunny',
+                    activeIconColor: '#F59E0B',
+                  },
+                  {
+                    id: 'dark',
+                    title: 'Dark',
+                    subtitle: 'Easy on Eyes',
+                    icon: 'moon',
+                    activeIconColor: '#818CF8',
+                  },
+                ].map((opt) => {
+                  const isSelected = themeMode === opt.id;
+                  return (
                     <TouchableOpacity
-                      key={mode}
-                      onPress={() => updateTheme(mode)}
+                      key={opt.id}
+                      activeOpacity={0.8}
+                      onPress={() => updateTheme(opt.id)}
                       style={[
-                        {
-                          flex: 1,
-                          paddingVertical: 12,
-                          alignItems: 'center',
-                          borderRadius: 12,
-                          borderWidth: 1.5,
-                          borderColor: themeMode === mode ? '#4F46E5' : '#E2E8F0',
-                          backgroundColor: themeMode === mode ? '#EEF2FF' : '#F8FAFC'
-                        }
+                        styles.themeOptionCard,
+                        isSelected ? styles.themeOptionCardActive : styles.themeOptionCardInactive,
                       ]}
                     >
-                      <Ionicons 
-                        name={mode === 'system' ? 'phone-portrait-outline' : mode === 'dark' ? 'moon' : 'sunny'} 
-                        size={20} 
-                        color={themeMode === mode ? '#4F46E5' : '#64748B'} 
-                        style={{ marginBottom: 4 }}
-                      />
-                      <Text style={{
-                        fontSize: 13,
-                        fontWeight: themeMode === mode ? '700' : '500',
-                        color: themeMode === mode ? '#4F46E5' : '#64748B',
-                        textTransform: 'capitalize'
-                      }}>
-                        {mode}
+                      {/* Active Checkmark Pill on Top Corner */}
+                      {isSelected && (
+                        <View style={styles.themeActiveCheckPill}>
+                          <Ionicons name="checkmark-circle" size={15} color="#6366F1" />
+                        </View>
+                      )}
+
+                      {/* Icon Container */}
+                      <View style={[
+                        styles.themeOptionIconBox,
+                        isSelected
+                          ? { backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.25)' : '#EEF2FF' }
+                          : { backgroundColor: isDarkMode ? '#272730' : '#F1F5F9' }
+                      ]}>
+                        <Ionicons 
+                          name={opt.icon} 
+                          size={22} 
+                          color={isSelected ? opt.activeIconColor : (isDarkMode ? '#94A3B8' : '#64748B')} 
+                        />
+                      </View>
+
+                      {/* Title */}
+                      <Text style={[
+                        styles.themeOptionTitle,
+                        poppinsLoaded && { fontFamily: 'Poppins_600SemiBold' },
+                        isSelected ? (isDarkMode ? styles.themeOptionTitleActiveDark : styles.themeOptionTitleActiveLight) : styles.themeOptionTitleInactive
+                      ]}>
+                        {opt.title}
+                      </Text>
+
+                      {/* Subtitle */}
+                      <Text style={[
+                        styles.themeOptionSubtitle,
+                        poppinsLoaded && { fontFamily: 'Poppins_500Medium' },
+                        isSelected ? styles.themeOptionSubtitleActive : styles.themeOptionSubtitleInactive
+                      ]}>
+                        {opt.subtitle}
                       </Text>
                     </TouchableOpacity>
-                  ))}
-                </View>
+                  );
+                })}
+              </View>
+
+              {/* Dynamic Status / Info Bar */}
+              <View style={styles.themeStatusBanner}>
+                <Ionicons
+                  name={themeMode === 'system' ? 'hardware-chip-outline' : themeMode === 'dark' ? 'moon-outline' : 'sunny-outline'}
+                  size={16}
+                  color={isDarkMode ? '#A5B4FC' : '#4F46E5'}
+                />
+                <Text style={[styles.themeStatusText, poppinsLoaded && { fontFamily: 'Poppins_500Medium' }]}>
+                  {themeMode === 'system'
+                    ? `System Mode: Currently using ${isDarkMode ? 'Dark' : 'Light'} appearance to match your phone settings.`
+                    : themeMode === 'dark'
+                    ? 'Dark Mode: Deep dark sleek appearance active across all screens.'
+                    : 'Light Mode: Crisp, bright daylight appearance active.'}
+                </Text>
               </View>
             </View>
 
@@ -2494,7 +2567,7 @@ const DashboardScreen = ({ navigation, route }) => {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Financial Analytics</Text>
             <TouchableOpacity onPress={() => setShowAnalyticsModal(false)}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
@@ -2557,7 +2630,7 @@ const DashboardScreen = ({ navigation, route }) => {
                             name: categories.find(c => c.id === cat.category)?.name || cat.category,
                             population: cat.amount,
                             color: colors[index % colors.length],
-                            legendFontColor: '#7F7F7F',
+                            legendFontColor: isDark ? "#E2E8F0" : "#7F7F7F",
                             legendFontSize: 12
                           };
                         })}
@@ -2565,9 +2638,10 @@ const DashboardScreen = ({ navigation, route }) => {
                         height={200}
                         chartConfig={{
                           backgroundColor: colors.card,
-                          backgroundGradientFrom: '#ffffff',
-                          backgroundGradientTo: '#ffffff',
-                          color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                          backgroundGradientFrom: colors.card,
+                          backgroundGradientTo: colors.card,
+                          color: (opacity = 1) => `rgba(99, 102, 241, ${opacity})`,
+                          labelColor: (opacity = 1) => isDark ? `rgba(255, 255, 255, ${opacity})` : `rgba(15, 23, 42, ${opacity})`,
                         }}
                         accessor={"population"}
                         backgroundColor={"transparent"}
@@ -2605,18 +2679,18 @@ const DashboardScreen = ({ navigation, route }) => {
                       height={220}
                       chartConfig={{
                         backgroundColor: colors.card,
-                        backgroundGradientFrom: '#ffffff',
-                        backgroundGradientTo: '#ffffff',
+                        backgroundGradientFrom: colors.card,
+                        backgroundGradientTo: colors.card,
                         decimalPlaces: 0,
-                        color: (opacity = 1) => `rgba(102, 126, 234, ${opacity})`,
-                        labelColor: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+                        color: (opacity = 1) => `rgba(99, 102, 241, ${opacity})`,
+                        labelColor: (opacity = 1) => isDark ? `rgba(255, 255, 255, ${opacity})` : `rgba(15, 23, 42, ${opacity})`,
                         style: {
                           borderRadius: 16
                         },
                         propsForDots: {
                           r: "6",
                           strokeWidth: "2",
-                          stroke: "#764ba2"
+                          stroke: "#6366F1"
                         }
                       }}
                       bezier
@@ -2754,7 +2828,7 @@ const DashboardScreen = ({ navigation, route }) => {
               setSendRemarks('');
               setShowPurposeDropdown(false);
             }}>
-              <Ionicons name="close" size={24} color="#666" />
+              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
@@ -4636,6 +4710,129 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
   },
+  // Appearance & Theme Mode Styles
+  themeSectionCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 18,
+    marginVertical: 14,
+    borderWidth: 1.2,
+    borderColor: isDark ? '#2D2D3A' : '#E2E8F0',
+    shadowColor: isDark ? '#000' : '#667eea',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.3 : 0.08,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  themeSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  themeHeaderIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  themeSectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+  themeSectionSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  themeButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  themeOptionCard: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1.8,
+    position: 'relative',
+  },
+  themeOptionCardActive: {
+    borderColor: '#6366F1',
+    backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF',
+    shadowColor: '#6366F1',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.4 : 0.15,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  themeOptionCardInactive: {
+    borderColor: isDark ? '#272733' : '#E2E8F0',
+    backgroundColor: isDark ? '#181820' : '#F8FAFC',
+  },
+  themeActiveCheckPill: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+  },
+  themeOptionIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  themeOptionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 2,
+    textAlign: 'center',
+  },
+  themeOptionTitleActiveDark: {
+    color: '#FFFFFF',
+  },
+  themeOptionTitleActiveLight: {
+    color: '#4F46E5',
+  },
+  themeOptionTitleInactive: {
+    color: colors.text,
+  },
+  themeOptionSubtitle: {
+    fontSize: 10,
+    textAlign: 'center',
+  },
+  themeOptionSubtitleActive: {
+    color: isDark ? '#A5B4FC' : '#6366F1',
+    fontWeight: '600',
+  },
+  themeOptionSubtitleInactive: {
+    color: colors.textSecondary,
+  },
+  themeStatusBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : '#F5F3FF',
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#E0E7FF',
+  },
+  themeStatusText: {
+    flex: 1,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: isDark ? '#C7D2FE' : '#4338CA',
+  },
+
 
 });
 

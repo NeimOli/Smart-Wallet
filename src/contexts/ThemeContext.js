@@ -47,7 +47,7 @@ export const ThemeProvider = ({ children }) => {
   };
 
   return (
-    <ThemeContext.Provider value={{ themeMode, updateTheme, isDarkMode, colors }}>
+    <ThemeContext.Provider value={{ themeMode, updateTheme, isDarkMode, isDark: isDarkMode, colors, systemColorScheme }}>
       {children}
     </ThemeContext.Provider>
   );

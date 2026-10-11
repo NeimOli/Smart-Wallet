@@ -61,7 +61,7 @@ const SmartyChatModal = ({
   onViewAnalytics,
   onViewAllTransactions
 }) => {
-  const { colors, isDarkMode } = useTheme();
+  const { colors, isDarkMode, isDark = isDarkMode } = useTheme();
   const styles = getStyles(colors, isDarkMode);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
