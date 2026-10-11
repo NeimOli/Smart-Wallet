@@ -2,6 +2,13 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
+import {
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+  useFonts as usePoppins,
+} from '@expo-google-fonts/poppins';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from 'firebase/auth';
 import {
@@ -32,24 +39,17 @@ import {
 } from 'react-native';
 import { LineChart, PieChart } from 'react-native-chart-kit';
 import QRCode from 'react-native-qrcode-svg';
+import SmartyChatModal from '../components/SmartyChatModal';
+import { useTheme } from '../contexts/ThemeContext';
 import { auth, db } from '../firebase/config';
 import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
-import { getTranslator } from '../utils/translations';
-import SmartyChatModal from '../components/SmartyChatModal';
 import { downloadReceiptPdf } from '../utils/receiptPdf';
-import {
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-  useFonts as usePoppins,
-} from '@expo-google-fonts/poppins';
-import { useTheme } from '../contexts/ThemeContext';
+import { getTranslator } from '../utils/translations';
 
 const DashboardScreen = ({ navigation, route }) => {
   const { themeMode, updateTheme, isDarkMode, isDark = isDarkMode, colors, systemColorScheme } = useTheme();
-  
+
   const styles = getStyles(colors, isDarkMode);
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
@@ -631,12 +631,18 @@ const DashboardScreen = ({ navigation, route }) => {
   };
 
   const loadBiometricSettings = async () => {
-    if (userProfile) {
-      setBiometricEnabled(userProfile.biometricLoginEnabled || false);
-      // Load biometric type from profile if available
-      if (userProfile.biometricType) {
+    try {
+      const storedBio = await AsyncStorage.getItem('biometricEnabled');
+      if (storedBio === 'true') {
+        setBiometricEnabled(true);
+      } else if (userProfile) {
+        setBiometricEnabled(userProfile.biometricLoginEnabled || false);
+      }
+      if (userProfile?.biometricType) {
         setBiometricType(userProfile.biometricType);
       }
+    } catch (e) {
+      console.log('DashboardScreen: Error loading biometric settings:', e);
     }
   };
 
@@ -670,12 +676,19 @@ const DashboardScreen = ({ navigation, route }) => {
         ? 'Look at your device to enable Face ID login'
         : 'Use your fingerprint to enable biometric login';
 
-      const result = await LocalAuthentication.authenticateAsync({
+      let result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
         fallbackLabel: '',
         cancelLabel: 'Cancel',
         disableDeviceFallback: true,
       });
+      if (!result.success && result.error === 'missing_usage_description') {
+        result = await LocalAuthentication.authenticateAsync({
+          promptMessage: promptMessage,
+          cancelLabel: 'Cancel',
+          disableDeviceFallback: false,
+        });
+      }
 
       if (!result.success) {
         console.log('DashboardScreen: Biometric verification failed');
@@ -683,32 +696,79 @@ const DashboardScreen = ({ navigation, route }) => {
         return;
       }
 
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('email', '==', userProfile.email)
-      );
-      const userSnapshot = await getDocs(usersQuery);
+      const effectivePhone = getEffectivePhoneNumber();
+      const effectiveUserId = getEffectiveUserId();
 
-      if (!userSnapshot.empty) {
-        const userDoc = userSnapshot.docs[0];
-        await setDoc(doc(db, 'users', userDoc.id), {
-          ...userDoc.data(),
+      // Find user doc in Firestore by ID, phone, or email
+      let userDocRef = null;
+      let existingData = {};
+
+      if (effectiveUserId) {
+        try {
+          const directDoc = await getDoc(doc(db, 'users', effectiveUserId));
+          if (directDoc.exists()) {
+            userDocRef = doc(db, 'users', effectiveUserId);
+            existingData = directDoc.data();
+          }
+        } catch (e) {
+          console.log('Direct doc search by UID failed:', e);
+        }
+      }
+
+      if (!userDocRef && effectivePhone) {
+        try {
+          const phoneQuery = query(collection(db, 'users'), where('phoneNumber', '==', effectivePhone));
+          const snap = await getDocs(phoneQuery);
+          if (!snap.empty) {
+            userDocRef = doc(db, 'users', snap.docs[0].id);
+            existingData = snap.docs[0].data();
+          }
+        } catch (e) {
+          console.log('Search by phone failed:', e);
+        }
+      }
+
+      if (!userDocRef && userProfile?.email) {
+        try {
+          const emailQuery = query(collection(db, 'users'), where('email', '==', userProfile.email));
+          const snap = await getDocs(emailQuery);
+          if (!snap.empty) {
+            userDocRef = doc(db, 'users', snap.docs[0].id);
+            existingData = snap.docs[0].data();
+          }
+        } catch (e) {
+          console.log('Search by email failed:', e);
+        }
+      }
+
+      if (userDocRef) {
+        await setDoc(userDocRef, {
+          ...existingData,
           biometricLoginEnabled: true,
           biometricEnabledAt: new Date(),
           biometricType: biometricType
         }, { merge: true });
-
-        setBiometricEnabled(true);
-        setUserProfile({
-          ...userProfile,
-          biometricLoginEnabled: true,
-        });
-
-        const successMessage = biometricType === 'faceid'
-          ? 'Face ID login has been enabled for your account'
-          : 'Biometric login has been enabled for your account';
-        Alert.alert('Success', successMessage);
       }
+
+      // Always save to AsyncStorage for guaranteed 1-touch Face ID device login!
+      if (effectivePhone) {
+        await AsyncStorage.setItem('biometricUserPhone', effectivePhone);
+        await AsyncStorage.setItem('lastLoggedInPhone', effectivePhone);
+      }
+      await AsyncStorage.setItem('biometricEnabled', 'true');
+      const profileToSave = userProfile || existingData || { phoneNumber: effectivePhone };
+      await AsyncStorage.setItem('biometricUserData', JSON.stringify(profileToSave));
+
+      setBiometricEnabled(true);
+      setUserProfile(prev => ({
+        ...prev,
+        biometricLoginEnabled: true,
+      }));
+
+      const successMessage = biometricType === 'faceid'
+        ? 'Face ID login has been enabled for your account!'
+        : 'Biometric login has been enabled for your account!';
+      Alert.alert('Success', successMessage);
     } catch (error) {
       console.error('DashboardScreen: Error enabling biometric:', error);
       Alert.alert('Error', 'Failed to enable biometric login');
@@ -717,28 +777,48 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const disableBiometricLogin = async () => {
     try {
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('email', '==', userProfile.email)
-      );
-      const userSnapshot = await getDocs(usersQuery);
+      const effectivePhone = getEffectivePhoneNumber();
+      const effectiveUserId = getEffectiveUserId();
 
-      if (!userSnapshot.empty) {
-        const userDoc = userSnapshot.docs[0];
-        await setDoc(doc(db, 'users', userDoc.id), {
-          ...userDoc.data(),
+      let userDocRef = null;
+      if (effectiveUserId) {
+        try {
+          const directDoc = await getDoc(doc(db, 'users', effectiveUserId));
+          if (directDoc.exists()) userDocRef = doc(db, 'users', effectiveUserId);
+        } catch (e) { }
+      }
+      if (!userDocRef && effectivePhone) {
+        try {
+          const phoneQuery = query(collection(db, 'users'), where('phoneNumber', '==', effectivePhone));
+          const snap = await getDocs(phoneQuery);
+          if (!snap.empty) userDocRef = doc(db, 'users', snap.docs[0].id);
+        } catch (e) { }
+      }
+      if (!userDocRef && userProfile?.email) {
+        try {
+          const emailQuery = query(collection(db, 'users'), where('email', '==', userProfile.email));
+          const snap = await getDocs(emailQuery);
+          if (!snap.empty) userDocRef = doc(db, 'users', snap.docs[0].id);
+        } catch (e) { }
+      }
+
+      if (userDocRef) {
+        await setDoc(userDocRef, {
           biometricLoginEnabled: false,
           biometricDisabledAt: new Date()
         }, { merge: true });
-
-        setBiometricEnabled(false);
-        setUserProfile({
-          ...userProfile,
-          biometricLoginEnabled: false,
-        });
-
-        Alert.alert('Success', 'Biometric login has been disabled for your account');
       }
+
+      await AsyncStorage.setItem('biometricEnabled', 'false');
+      await AsyncStorage.removeItem('biometricUserPhone');
+
+      setBiometricEnabled(false);
+      setUserProfile(prev => ({
+        ...prev,
+        biometricLoginEnabled: false,
+      }));
+
+      Alert.alert('Success', 'Biometric login has been disabled for your account');
     } catch (error) {
       console.error('DashboardScreen: Error disabling biometric:', error);
       Alert.alert('Error', 'Failed to disable biometric login');
@@ -751,12 +831,19 @@ const DashboardScreen = ({ navigation, route }) => {
         ? 'Look at your device to test Face ID'
         : 'Use your fingerprint to test biometric authentication';
 
-      const result = await LocalAuthentication.authenticateAsync({
+      let result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
         fallbackLabel: '',
         cancelLabel: 'Cancel',
         disableDeviceFallback: true,
       });
+      if (!result.success && result.error === 'missing_usage_description') {
+        result = await LocalAuthentication.authenticateAsync({
+          promptMessage: promptMessage,
+          cancelLabel: 'Cancel',
+          disableDeviceFallback: false,
+        });
+      }
 
       if (result.success) {
         Alert.alert(
@@ -1435,18 +1522,26 @@ const DashboardScreen = ({ navigation, route }) => {
 
       // disableDeviceFallback: true forces iOS to show the native Face ID scanner
       // instead of immediately requesting the iPhone passcode!
-      const res = await LocalAuthentication.authenticateAsync({
+      let res = await LocalAuthentication.authenticateAsync({
         promptMessage: `Verify with ${isFaceId ? 'Face ID' : 'biometrics'} to send Rs.${sendAmount}`,
         cancelLabel: 'Use PIN Instead',
-        fallbackLabel: '', // Suppresses the iPhone device passcode fallback prompt
-        disableDeviceFallback: true, // Forces iPhone Face ID
+        fallbackLabel: '',
+        disableDeviceFallback: true,
       });
+      // Expo Go compatibility: retry without strict biometric-only mode
+      if (!res.success && res.error === 'missing_usage_description') {
+        res = await LocalAuthentication.authenticateAsync({
+          promptMessage: `Verify with Face ID to send Rs.${sendAmount}`,
+          cancelLabel: 'Use PIN Instead',
+          disableDeviceFallback: false,
+        });
+      }
 
       if (res.success) {
         setEnteredPin('');
         setPinError('');
         await executeSendMoney();
-      } else if (res.error && res.error !== 'user_cancel') {
+      } else if (res.error && res.error !== 'user_cancel' && res.error !== 'system_cancel') {
         setPinError('Face ID not recognized. Please enter PIN.');
       }
     } catch (e) {
@@ -2551,10 +2646,10 @@ const DashboardScreen = ({ navigation, route }) => {
                           ? { backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.25)' : '#EEF2FF' }
                           : { backgroundColor: isDarkMode ? '#272730' : '#F1F5F9' }
                       ]}>
-                        <Ionicons 
-                          name={opt.icon} 
-                          size={22} 
-                          color={isSelected ? opt.activeIconColor : (isDarkMode ? '#94A3B8' : '#64748B')} 
+                        <Ionicons
+                          name={opt.icon}
+                          size={22}
+                          color={isSelected ? opt.activeIconColor : (isDarkMode ? '#94A3B8' : '#64748B')}
                         />
                       </View>
 
@@ -2591,8 +2686,8 @@ const DashboardScreen = ({ navigation, route }) => {
                   {themeMode === 'system'
                     ? `System Mode: Currently using ${isDarkMode ? 'Dark' : 'Light'} appearance to match your phone settings.`
                     : themeMode === 'dark'
-                    ? 'Dark Mode: Deep dark sleek appearance active across all screens.'
-                    : 'Light Mode: Crisp, bright daylight appearance active.'}
+                      ? 'Dark Mode: Deep dark sleek appearance active across all screens.'
+                      : 'Light Mode: Crisp, bright daylight appearance active.'}
                 </Text>
               </View>
             </View>

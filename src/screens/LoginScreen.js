@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Location from 'expo-location';
@@ -178,7 +179,19 @@ const LoginScreen = ({ navigation }) => {
       
       // User exists, proceed with login
       const userData = userSnapshot.docs[0].data();
-      console.log('LoginScreen: User found with phone:', userData.email);
+      console.log('LoginScreen: User found with phone:', userData.email || userData.phoneNumber);
+
+      // Save user session & biometric information locally for instant Face ID login
+      try {
+        await AsyncStorage.setItem('lastLoggedInPhone', fullPhoneNumber);
+        await AsyncStorage.setItem('biometricUserPhone', fullPhoneNumber);
+        await AsyncStorage.setItem('biometricUserData', JSON.stringify(userData));
+        if (userData.biometricLoginEnabled) {
+          await AsyncStorage.setItem('biometricEnabled', 'true');
+        }
+      } catch (e) {
+        console.log('LoginScreen: AsyncStorage save error:', e);
+      }
       
       // Mark used OTP as deleted
       const otpRef = doc(db, 'otps', otpDoc.id);
@@ -281,11 +294,12 @@ const LoginScreen = ({ navigation }) => {
         const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
         console.log('LoginScreen: Supported biometric types:', supportedTypes);
         
-        let type = null;
-        if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION)) {
+        let type = 'fingerprint';
+        if (
+          supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION) ||
+          Platform.OS === 'ios'
+        ) {
           type = 'faceid';
-        } else if (supportedTypes.includes(LocalAuthentication.AuthenticationType.FINGERPRINT)) {
-          type = 'fingerprint';
         }
         
         setBiometricType(type);
@@ -306,8 +320,32 @@ const LoginScreen = ({ navigation }) => {
 
   const loadSavedCredentialsForPhone = async () => {
     try {
-      // Check if any user has enabled biometric login
-      // For phone-based auth, we need to check by phone number
+      // 1. Check local AsyncStorage first for immediate Face ID login availability
+      const cachedPhone = (await AsyncStorage.getItem('biometricUserPhone')) || 
+                          (await AsyncStorage.getItem('lastLoggedInPhone'));
+      const cachedDataStr = await AsyncStorage.getItem('biometricUserData');
+      
+      let cachedUserData = null;
+      if (cachedDataStr) {
+        try {
+          cachedUserData = JSON.parse(cachedDataStr);
+        } catch (e) {}
+      }
+
+      if (cachedPhone) {
+        setSavedCredentials({
+          phoneNumber: cachedPhone,
+          userData: cachedUserData,
+          email: cachedUserData?.email || '',
+        });
+        if (!phoneNumber) {
+          const cleanPhone = cachedPhone.replace(/^\+977/, '');
+          setPhoneNumber(cleanPhone);
+        }
+        console.log('LoginScreen: Loaded saved credentials from cache for:', cachedPhone);
+      }
+
+      // 2. Also check Firestore for user with biometricLoginEnabled
       const usersQuery = query(
         collection(db, 'users'),
         where('biometricLoginEnabled', '==', true)
@@ -315,35 +353,34 @@ const LoginScreen = ({ navigation }) => {
       const userSnapshot = await getDocs(usersQuery);
       
       if (!userSnapshot.empty) {
-        // Found user with biometric enabled
         const userData = userSnapshot.docs[0].data();
+        const effectivePhone = userData.phoneNumber || cachedPhone;
         setSavedCredentials({
-          phoneNumber: userData.phoneNumber,
+          phoneNumber: effectivePhone,
           email: userData.email,
+          userData: userData,
         });
         
-        // Load biometric type from profile if available
         if (userData.biometricType) {
           setBiometricType(userData.biometricType);
         }
         
-        console.log('LoginScreen: Found user with biometric enabled:', userData.phoneNumber);
-      } else {
+        if (effectivePhone && !phoneNumber) {
+          const cleanPhone = effectivePhone.replace(/^\+977/, '');
+          setPhoneNumber(cleanPhone);
+        }
+        console.log('LoginScreen: Found user with biometric enabled in Firestore:', effectivePhone);
+      } else if (!cachedPhone) {
         console.log('LoginScreen: No user has biometric login enabled');
-        setSavedCredentials(null);
       }
     } catch (error) {
       console.error('LoginScreen: Error loading saved credentials for phone:', error);
-      setSavedCredentials(null);
     }
   };
 
   const loadSavedCredentials = async (userEmail) => {
     try {
-      // Check if the specific user has enabled biometric login
-      // Only called after user is authenticated
       if (!userEmail) {
-        console.log('LoginScreen: No email provided for loading credentials');
         setSavedCredentials(null);
         return;
       }
@@ -356,21 +393,16 @@ const LoginScreen = ({ navigation }) => {
       const userSnapshot = await getDocs(usersQuery);
       
       if (!userSnapshot.empty) {
-        // Found user with biometric enabled
         const userData = userSnapshot.docs[0].data();
         setSavedCredentials({
+          phoneNumber: userData.phoneNumber,
           email: userData.email,
+          userData: userData,
         });
         
-        // Load biometric type from profile if available
         if (userData.biometricType) {
           setBiometricType(userData.biometricType);
         }
-        
-        console.log('LoginScreen: Found user with biometric enabled:', userData.email);
-      } else {
-        console.log('LoginScreen: User does not have biometric login enabled');
-        setSavedCredentials(null);
       }
     } catch (error) {
       console.error('LoginScreen: Error loading saved credentials:', error);
@@ -383,117 +415,128 @@ const LoginScreen = ({ navigation }) => {
       console.log('LoginScreen: Attempting biometric login');
       
       if (!biometricSupported) {
-        Alert.alert('Not Supported', 'Biometric authentication is not supported on this device');
+        Alert.alert('Not Supported', 'Face ID / Biometric authentication is not supported on this device');
         return;
       }
 
       if (!biometricEnrolled) {
-        Alert.alert('Not Enrolled', 'No biometric credentials are enrolled on this device. Please set up Face ID or fingerprint in your device settings.');
+        Alert.alert(
+          'Face ID Not Enrolled', 
+          'Face ID is not enrolled on this iPhone. Please go to iPhone Settings -> Face ID & Passcode to enroll your face.'
+        );
         return;
       }
 
-      // Check if we have saved credentials (user has enabled biometrics)
-      if (!savedCredentials) {
-        Alert.alert('No Saved Account', 'Please login with email and password first to enable biometric login');
+      // Find effective phone number:
+      let effectivePhone = savedCredentials?.phoneNumber;
+      if (!effectivePhone) {
+        effectivePhone = await AsyncStorage.getItem('biometricUserPhone');
+      }
+      if (!effectivePhone) {
+        effectivePhone = await AsyncStorage.getItem('lastLoggedInPhone');
+      }
+      if (!effectivePhone && phoneNumber) {
+        effectivePhone = countryCode + phoneNumber;
+      }
+
+      // If still no phone found, check Firestore for any account with biometricLoginEnabled
+      if (!effectivePhone) {
+        try {
+          const q = query(collection(db, 'users'), where('biometricLoginEnabled', '==', true));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            effectivePhone = snap.docs[0].data().phoneNumber;
+          }
+        } catch (e) {}
+      }
+
+      if (!effectivePhone) {
+        Alert.alert(
+          'Face ID Setup Required', 
+          'Please enter your phone number and log in with OTP once so Face ID can be linked to your account.'
+        );
         return;
       }
 
-      // Show loading state
       setLoading(true);
 
-      // Perform biometric authentication with better prompts
-      const promptMessage = biometricType === 'faceid' 
-        ? 'Look at your device to sign in' 
-        : 'Use your fingerprint to sign in';
+      const promptMessage = (biometricType === 'faceid' || Platform.OS === 'ios')
+        ? 'Scan Face ID to sign in to Smart Wallet' 
+        : 'Use biometric authentication to sign in';
       
-      const result = await LocalAuthentication.authenticateAsync({
+      let result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
         fallbackLabel: '',
         cancelLabel: 'Cancel',
         disableDeviceFallback: true,
       });
 
+      // If Expo Go or iOS requires usage description for strict biometric-only mode,
+      // fall back to standard authentication so Face ID camera prompt opens directly in Expo Go!
+      if (!result.success && result.error === 'missing_usage_description') {
+        console.log('LoginScreen: Retrying Face ID with standard mode for Expo Go compatibility...');
+        result = await LocalAuthentication.authenticateAsync({
+          promptMessage: promptMessage,
+          cancelLabel: 'Cancel',
+          disableDeviceFallback: false,
+        });
+      }
+
       console.log('LoginScreen: Biometric auth result:', result);
 
       if (result.success) {
         console.log('LoginScreen: Biometric authentication successful');
         
+        let targetUserData = savedCredentials?.userData || null;
+
+        if (!targetUserData) {
+          try {
+            const cachedStr = await AsyncStorage.getItem('biometricUserData');
+            if (cachedStr) targetUserData = JSON.parse(cachedStr);
+          } catch (e) {}
+        }
+
         try {
-          // Get user data from Firestore using phone number
           const usersQuery = query(
             collection(db, 'users'),
-            where('phoneNumber', '==', savedCredentials.phoneNumber)
+            where('phoneNumber', '==', effectivePhone)
           );
           const userSnapshot = await getDocs(usersQuery);
-          
           if (!userSnapshot.empty) {
-            const userData = userSnapshot.docs[0].data();
-            console.log('LoginScreen: Found user data for biometric login:', userData.email);
-            
-            // Since user has enabled biometrics from profile, we navigate directly to Dashboard
-            // Pass user data to Dashboard for loading profile and expenses
-            Alert.alert(
-              'Biometric Login Successful',
-              'Welcome back to Smart Wallet!',
-              [
-                {
-                  text: 'Continue',
-                  onPress: () => {
-                    console.log('LoginScreen: Biometric login completed - navigating to Dashboard');
-                    setLoading(false);
-                    
-                    // Navigate directly to Dashboard screen with user data
-                    navigation.replace('Dashboard', { 
-                      phoneNumber: savedCredentials.phoneNumber,
-                      userData: userData,
-                      isBiometricLogin: true
-                    });
-                  }
-                }
-              ]
-            );
-          } else {
-            console.log('LoginScreen: User not found in Firestore for biometric login');
-            Alert.alert('Error', 'User account not found. Please login with email and password.');
-            setLoading(false);
+            targetUserData = userSnapshot.docs[0].data();
+            await AsyncStorage.setItem('biometricUserData', JSON.stringify(targetUserData));
+            await AsyncStorage.setItem('biometricUserPhone', effectivePhone);
+            await AsyncStorage.setItem('lastLoggedInPhone', effectivePhone);
+            await AsyncStorage.setItem('biometricEnabled', 'true');
           }
-        } catch (error) {
-          console.error('LoginScreen: Error during biometric login completion:', error);
-          Alert.alert('Error', 'Failed to complete biometric login. Please try again.');
-          setLoading(false);
+        } catch (err) {
+          console.log('LoginScreen: Firestore fetch error during Face ID login:', err);
         }
-      } else {
-        console.log('LoginScreen: Biometric authentication failed, error:', result.error);
+
+        const finalUserData = targetUserData || { phoneNumber: effectivePhone };
+
         setLoading(false);
-        
-        // Better error messages based on failure reason
-        let errorMessage = 'Biometric authentication failed';
-        if (result.error === 'user_cancel') {
-          errorMessage = 'Authentication was cancelled';
-        } else if (result.error === 'system_cancel') {
-          errorMessage = 'Authentication was cancelled by the system';
-        } else if (result.error === 'not_available') {
-          errorMessage = 'Biometric authentication is not available';
-        } else if (result.error === 'not_enrolled') {
-          errorMessage = 'No biometric credentials enrolled';
-        } else if (result.error === 'lockout') {
-          errorMessage = 'Too many failed attempts. Please use password.';
-        } else if (result.error === 'passcode_not_set') {
-          errorMessage = 'Please set up a device passcode first';
+        navigation.replace('Dashboard', { 
+          phoneNumber: effectivePhone,
+          userData: finalUserData,
+          isBiometricLogin: true
+        });
+      } else {
+        setLoading(false);
+        if (result.error !== 'user_cancel' && result.error !== 'system_cancel') {
+          let errorMessage = 'Face ID was not recognized. Please try again.';
+          if (result.error === 'lockout') {
+            errorMessage = 'Face ID is temporarily locked. Please unlock with phone passcode or log in with OTP.';
+          } else if (result.error === 'not_enrolled') {
+            errorMessage = 'Face ID is not enrolled on this iPhone. Please check Settings.';
+          }
+          Alert.alert('Face ID', errorMessage);
         }
-        
-        Alert.alert('Authentication Failed', errorMessage);
       }
     } catch (error) {
       console.error('LoginScreen: Biometric login error:', error);
       setLoading(false);
-      
-      let errorMessage = 'An error occurred during biometric authentication';
-      if (error.message) {
-        errorMessage = error.message;
-      }
-      
-      Alert.alert('Error', errorMessage);
+      Alert.alert('Error', error.message || 'Face ID error');
     }
   };
 
@@ -863,12 +906,13 @@ const LoginScreen = ({ navigation }) => {
                 </Text>
               </TouchableOpacity>
               
-              {/* Custom face recognition frame icon */}
-              {biometricSupported && biometricEnrolled && savedCredentials && (
+              {/* Face ID / Biometric login button */}
+              {biometricSupported && biometricEnrolled && (
                 <TouchableOpacity 
                   style={styles.biometricIconButton} 
                   onPress={handleBiometricLogin}
                   disabled={loading}
+                  accessibilityLabel="Sign in with Face ID"
                 >
                   <View style={styles.faceRecognitionFrame}>
                     {/* Top-left corner */}
