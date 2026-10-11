@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
@@ -1414,16 +1414,22 @@ const DashboardScreen = ({ navigation, route }) => {
     await executeSendMoney();
   };
 
-  // Biometric verification alternative inside Step 5
+  // Biometric / Face scan verification alternative inside Step 5
   const handleBiometricAuthForTransfer = async () => {
-    if (!biometricSupported || !biometricEnrolled) {
-      Alert.alert('Not Available', 'Biometric authentication is not configured on this device.');
-      return;
-    }
-
     try {
+      const hasHardware = await LocalAuthentication.hasHardwareAsync();
+      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+
+      if (!hasHardware || !isEnrolled) {
+        Alert.alert(
+          'Face Scan / Biometric',
+          'Face recognition or Biometric lock is not set up on this device. Please enter your 4-digit PIN (default: 1234) to confirm.'
+        );
+        return;
+      }
+
       const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: `Verify your ${biometricType === 'faceid' ? 'Face ID' : 'fingerprint'} to send Rs.${sendAmount}`,
+        promptMessage: `Face Scan Verification to send Rs.${sendAmount}`,
         cancelLabel: 'Use PIN Instead',
         fallbackLabel: 'Use PIN'
       });
@@ -1435,6 +1441,7 @@ const DashboardScreen = ({ navigation, route }) => {
       }
     } catch (e) {
       console.log('Biometric transfer error:', e);
+      Alert.alert('Notice', 'Face scan cancelled or failed. Please enter your PIN.');
     }
   };
 
@@ -3465,42 +3472,77 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={[styles.stepDot, styles.stepActive]} />
                   </View>
 
-                  <View style={{ alignItems: 'center', width: '100%' }}>
-                    <View style={styles.pinIconWrap}>
-                      <Ionicons name="lock-closed" size={28} color="#4F46E5" />
+                  <View style={styles.pinStepWrapper}>
+                    {/* Security Icon & Header */}
+                    <View style={styles.pinHeaderArea}>
+                      <View style={styles.pinGlowShield}>
+                        <Ionicons name="shield-checkmark" size={32} color="#6366F1" />
+                      </View>
+                      <Text style={styles.pinSecurityTitle}>Enter Security PIN</Text>
+                      <Text style={styles.pinSecuritySubtitle}>
+                        Authenticate to authorize this transaction
+                      </Text>
                     </View>
-                    <Text style={styles.stepTitle}>Enter Security PIN</Text>
-                    <Text style={styles.pinModalSubtitle}>
-                      Sending <Text style={{ fontWeight: '700', color: colors.text }}>Rs.{sendAmount}</Text> to{' '}
-                      <Text style={{ fontWeight: '700', color: colors.text }}>{sendRecipient || recipientPhone}</Text>
-                    </Text>
 
-                    {/* PIN Dots Indicator */}
-                    <View style={styles.pinDotsRow}>
+                    {/* Attractive Transfer Summary Card */}
+                    <View style={styles.pinSecurityCard}>
+                      <View style={styles.pinSecurityIconWrap}>
+                        <Ionicons name="send" size={17} color="#6366F1" />
+                      </View>
+                      <View style={{ flex: 1, paddingHorizontal: 6 }}>
+                        <Text style={styles.pinSecuritySubtext}>Recipient</Text>
+                        <Text style={styles.pinSecurityRecipient} numberOfLines={1}>
+                          {sendRecipient || recipientPhone}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.pinSecuritySubtext}>Amount</Text>
+                        <Text style={styles.pinSecurityAmount}>Rs.{sendAmount}</Text>
+                      </View>
+                    </View>
+
+                    {/* Modern 4 PIN Input Digit Boxes */}
+                    <View style={styles.pinBoxesContainer}>
                       {[0, 1, 2, 3].map((index) => {
-                        const filled = enteredPin.length > index;
+                        const isFilled = enteredPin.length > index;
+                        const isCurrent = enteredPin.length === index;
                         return (
                           <View
                             key={index}
                             style={[
-                              styles.pinDot,
-                              filled && styles.pinDotFilled,
-                              pinError && styles.pinDotError
+                              styles.pinBox,
+                              isCurrent && styles.pinBoxActive,
+                              isFilled && styles.pinBoxFilled,
+                              pinError ? styles.pinBoxError : null
                             ]}
-                          />
+                          >
+                            {isFilled ? (
+                              <View style={[styles.pinFilledBullet, pinError ? styles.pinFilledBulletError : null]} />
+                            ) : isCurrent ? (
+                              <View style={styles.pinActiveCursor} />
+                            ) : (
+                              <View style={styles.pinEmptyDot} />
+                            )}
+                          </View>
                         );
                       })}
                     </View>
 
-                    {pinError ? (
-                      <Text style={styles.pinErrorMessage}>{pinError}</Text>
-                    ) : (
-                      <Text style={styles.pinDefaultHint}>
-                        {transactionPin ? 'Enter your 4-digit PIN' : 'Default PIN is 1234 (Set custom PIN in Profile)'}
-                      </Text>
-                    )}
+                    {/* Hint / Error Feedback */}
+                    <View style={styles.pinMessageRow}>
+                      {pinError ? (
+                        <>
+                          <Ionicons name="alert-circle" size={16} color="#EF4444" />
+                          <Text style={styles.pinErrorMessage}>{pinError}</Text>
+                        </>
+                      ) : (
+                        <Text style={styles.pinDefaultHint}>
+                          {transactionPin ? 'Enter your 4-digit security PIN' : 'Default PIN is 1234 • Customize in Profile'}
+                        </Text>
+                      )}
+                    </View>
 
-                    {/* Custom PIN Dial Pad */}
+                    {/* Custom Phone Dial Pad with Face Scan */}
                     <View style={styles.pinDialPad}>
                       {[
                         ['1', '2', '3'],
@@ -3511,30 +3553,33 @@ const DashboardScreen = ({ navigation, route }) => {
                         <View key={rIdx} style={styles.pinDialPadRow}>
                           {row.map((btn) => {
                             if (btn === 'biometric') {
-                              return biometricSupported ? (
+                              return (
                                 <TouchableOpacity
-                                  key={btn}
-                                  style={styles.pinKeySpecial}
+                                  key="facescan"
+                                  style={styles.pinFaceScanKey}
                                   onPress={handleBiometricAuthForTransfer}
                                   disabled={sendProcessing}
+                                  activeOpacity={0.7}
                                 >
-                                  <Ionicons
-                                    name={biometricType === 'faceid' ? 'face-id' : 'finger-print'}
-                                    size={26}
-                                    color="#4F46E5"
-                                  />
+                                  <View style={styles.pinFaceScanIconInner}>
+                                    <MaterialCommunityIcons
+                                      name="face-recognition"
+                                      size={25}
+                                      color={isDark ? '#A5B4FC' : '#4F46E5'}
+                                    />
+                                    <Text style={styles.pinFaceScanText}>Face ID</Text>
+                                  </View>
                                 </TouchableOpacity>
-                              ) : (
-                                <View key={btn} style={styles.pinKeyPlaceholder} />
                               );
                             }
 
                             if (btn === 'delete') {
                               return (
                                 <TouchableOpacity
-                                  key={btn}
-                                  style={styles.pinKeySpecial}
+                                  key="delete"
+                                  style={styles.pinDeleteKey}
                                   disabled={sendProcessing}
+                                  activeOpacity={0.7}
                                   onPress={() => {
                                     setPinError('');
                                     setEnteredPin((prev) => prev.slice(0, -1));
@@ -3570,6 +3615,7 @@ const DashboardScreen = ({ navigation, route }) => {
                       ))}
                     </View>
 
+                    {/* Back / Navigation button */}
                     <View style={styles.sendButtonContainer}>
                       <TouchableOpacity
                         style={styles.sendButtonSecondary}
@@ -4945,7 +4991,234 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
-  // PIN Verification Modal Styles
+  // Modern PIN Security & Verification Styles
+  pinStepWrapper: {
+    alignItems: 'center',
+    width: '100%',
+    paddingHorizontal: 4,
+  },
+  pinHeaderArea: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  pinGlowShield: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+    borderWidth: 2,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#C7D2FE',
+    shadowColor: '#6366F1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.45 : 0.2,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  pinSecurityTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.text,
+    letterSpacing: -0.3,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  pinSecuritySubtitle: {
+    fontSize: 12.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  pinSecurityCard: {
+    width: '100%',
+    backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    borderWidth: 1.2,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  pinSecurityIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: isDark ? '#312E81' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pinSecuritySubtext: {
+    fontSize: 11,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  pinSecurityRecipient: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 1,
+  },
+  pinSecurityAmount: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: isDark ? '#A5B4FC' : '#4F46E5',
+    marginTop: 1,
+  },
+  pinBoxesContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 10,
+  },
+  pinBox: {
+    width: 54,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+    borderWidth: 1.8,
+    borderColor: isDark ? '#334155' : '#CBD5E1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.3 : 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  pinBoxActive: {
+    borderColor: '#6366F1',
+    backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
+    shadowColor: '#6366F1',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  pinBoxFilled: {
+    borderColor: isDark ? '#6366F1' : '#4F46E5',
+    backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF',
+  },
+  pinBoxError: {
+    borderColor: '#EF4444',
+    backgroundColor: isDark ? '#450A0A' : '#FEF2F2',
+  },
+  pinFilledBullet: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: isDark ? '#A5B4FC' : '#4F46E5',
+  },
+  pinFilledBulletError: {
+    backgroundColor: '#EF4444',
+  },
+  pinEmptyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: isDark ? '#475569' : '#CBD5E1',
+  },
+  pinActiveCursor: {
+    width: 3,
+    height: 20,
+    borderRadius: 1.5,
+    backgroundColor: '#6366F1',
+  },
+  pinMessageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 14,
+    minHeight: 22,
+    paddingHorizontal: 8,
+  },
+  pinErrorMessage: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#EF4444',
+    textAlign: 'center',
+  },
+  pinDefaultHint: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  pinDialPad: {
+    width: '100%',
+    gap: 10,
+    marginTop: 2,
+    marginBottom: 16,
+  },
+  pinDialPadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  pinKey: {
+    flex: 1,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.2,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.25 : 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  pinKeyText: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinFaceScanKey: {
+    flex: 1,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.4,
+    borderColor: isDark ? '#4338CA' : '#C7D2FE',
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.35 : 0.12,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  pinFaceScanIconInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinFaceScanText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: isDark ? '#C7D2FE' : '#4F46E5',
+    marginTop: 2,
+    letterSpacing: 0.2,
+  },
+  pinDeleteKey: {
+    flex: 1,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.2,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+  },
   pinModalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.7)',
@@ -5014,46 +5287,6 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   pinDotError: {
     borderColor: '#EF4444',
     backgroundColor: '#EF4444',
-  },
-  pinErrorMessage: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#EF4444',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  pinDefaultHint: {
-    fontSize: 11.5,
-    color: colors.textSecondary,
-    marginBottom: 14,
-    textAlign: 'center',
-    fontStyle: 'italic',
-  },
-  pinDialPad: {
-    width: '100%',
-    gap: 10,
-    marginTop: 4,
-    marginBottom: 14,
-  },
-  pinDialPadRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  pinKey: {
-    flex: 1,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: isDark ? '#334155' : '#E2E8F0',
-  },
-  pinKeyText: {
-    fontSize: 21,
-    fontWeight: '700',
-    color: colors.text,
   },
   pinKeySpecial: {
     flex: 1,
