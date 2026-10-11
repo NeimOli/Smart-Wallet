@@ -13,8 +13,11 @@ import {
 } from 'react-native';
 import { auth, db } from '../firebase/config';
 import useLanguage from '../hooks/useLanguage';
+import { useTheme } from '../contexts/ThemeContext';
 
 const AllTransactionsScreen = ({ navigation, route }) => {
+  const { colors, isDarkMode, isDark = isDarkMode } = useTheme();
+  const styles = getStyles(colors, isDark);
   const { t } = useLanguage();
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -233,7 +236,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <Ionicons name="arrow-back" size={24} color="#667eea" />
+          <Ionicons name="arrow-back" size={24} color={isDark ? '#A5B4FC' : '#667eea'} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('allTransactions')}</Text>
         <View style={styles.headerRight} />
@@ -423,12 +426,17 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                 </View>
               </View>
               <View style={styles.transactionRight}>
-                <Text style={[
-                  styles.transactionAmount,
-                  transaction.type === 'income' ? styles.incomeAmount : styles.expenseAmount
-                ]}>
-                  {transaction.type === 'income' ? '+' : '-'}Rs.{parseFloat(transaction.amount).toFixed(2)}
-                </Text>
+                {(() => {
+                  const isIncome = transaction.type?.toLowerCase() === 'income';
+                  return (
+                    <Text style={[
+                      styles.transactionAmount,
+                      isIncome ? styles.incomeAmount : styles.expenseAmount
+                    ]}>
+                      {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(transaction.amount || 0)).toFixed(2)}
+                    </Text>
+                  );
+                })()}
                 <TouchableOpacity
                   style={styles.deleteButton}
                   onPress={() => deleteTransaction(transaction.id)}
@@ -444,10 +452,10 @@ const AllTransactionsScreen = ({ navigation, route }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const getStyles = (colors, isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FF',
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -456,32 +464,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 60,
     paddingBottom: 20,
-    backgroundColor: '#fff',
-    shadowColor: '#000',
+    backgroundColor: colors.card,
+    shadowColor: isDark ? '#000' : '#667eea',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.3 : 0.1,
     shadowRadius: 4,
     elevation: 5,
+    borderBottomWidth: isDark ? 1 : 0,
+    borderBottomColor: colors.border,
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F0F4FF',
+    backgroundColor: isDark ? '#272730' : '#F0F4FF',
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1F2937',
+    color: colors.text,
   },
   headerRight: {
     width: 40,
   },
   filterContainer: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     marginHorizontal: 20,
     marginTop: 12,
     marginBottom: 10,
@@ -489,9 +499,11 @@ const styles = StyleSheet.create({
     padding: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.2 : 0.1,
     shadowRadius: 4,
     elevation: 3,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   filterTab: {
     flex: 1,
@@ -500,12 +512,12 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   filterTabActive: {
-    backgroundColor: '#667eea',
+    backgroundColor: isDark ? '#4F46E5' : '#667eea',
   },
   filterTabText: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   filterTabTextActive: {
     color: '#fff',
@@ -517,17 +529,17 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     paddingVertical: 18,
     paddingHorizontal: 8,
-    shadowColor: '#667eea',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.3 : 0.1,
     shadowRadius: 10,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#F0F4FF',
+    borderColor: colors.border,
   },
   summaryCol: {
     flex: 1,
@@ -547,21 +559,21 @@ const styles = StyleSheet.create({
   },
   summaryDivider: {
     width: 1,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.border,
     marginVertical: 4,
   },
   summaryLabel: {
     fontSize: 11,
-    fontWeight: '500',
-    color: '#9CA3AF',
+    fontWeight: '600',
+    color: colors.textSecondary,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   summaryValue: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.3,
-    color: '#1F2937',
+    color: colors.text,
   },
   summaryValuePositive: {
     color: '#10B981',
@@ -570,7 +582,7 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
   summaryValueNet: {
-    color: '#6366F1',
+    color: isDark ? '#818CF8' : '#6366F1',
   },
   scrollView: {
     flex: 1,
@@ -585,7 +597,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   emptyState: {
     flex: 1,
@@ -597,27 +609,29 @@ const styles = StyleSheet.create({
   emptyStateText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.text,
     marginTop: 16,
     textAlign: 'center',
   },
   emptyStateSubtext: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: colors.textSecondary,
     marginTop: 8,
     textAlign: 'center',
   },
   transactionCard: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.3 : 0.08,
     shadowRadius: 4,
     elevation: 3,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   transactionLeft: {
     flexDirection: 'row',
@@ -641,12 +655,12 @@ const styles = StyleSheet.create({
   transactionDescription: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 4,
   },
   transactionDate: {
     fontSize: 12,
-    color: '#64748B',
+    color: colors.textSecondary,
     marginBottom: 6,
   },
   badgesRow: {
@@ -676,25 +690,28 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-
   transactionRight: {
-    alignItems: 'center',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
   },
   transactionAmount: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 8,
+    color: colors.text,
   },
   incomeAmount: {
     color: '#10B981',
+    fontWeight: '700',
   },
   expenseAmount: {
     color: '#EF4444',
+    fontWeight: '700',
   },
   deleteButton: {
     padding: 8,
     borderRadius: 6,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: isDark ? '#451A1A' : '#FEE2E2',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -713,9 +730,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
@@ -729,7 +746,7 @@ const styles = StyleSheet.create({
   rangeChipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   rangeChipTextActive: {
     color: '#fff',

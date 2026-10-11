@@ -1774,7 +1774,7 @@ const DashboardScreen = ({ navigation, route }) => {
                         styles.transactionAmount,
                         isIncome ? styles.incomeAmount : styles.expenseAmount
                       ]}>
-                        {isIncome ? '+' : '-'}Rs.{parseFloat(expense.amount).toFixed(2)}
+                        {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(expense.amount || 0)).toFixed(2)}
                       </Text>
                       <Text style={[styles.transactionTypeTag, isIncome ? styles.incomeTag : styles.expenseTag]}>
                         {isIncome ? 'Income' : 'Expense'}
@@ -3182,7 +3182,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   },
   greeting: {
     fontSize: 14,
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#A0AABF' : '#667eea', // Header subtext
     fontFamily: 'System',
   },
   userName: {
@@ -3225,7 +3225,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   },
   balanceLabel: {
     fontSize: 16,
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#A0AABF' : '#64748B', // Label text
     fontFamily: 'System',
   },
   refreshButton: {
@@ -3252,7 +3252,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#A0AABF' : '#64748B', // Stat label
     fontFamily: 'System',
     marginBottom: 4,
   },
@@ -3277,7 +3277,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#F8FAFC' : '#1F2937',
     fontFamily: 'System',
     marginBottom: 15,
   },
@@ -3324,7 +3324,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   quickActionText: {
     fontSize: 13,
     fontWeight: '600',
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#F1F5F9' : '#1F2937',
     fontFamily: 'System',
     textAlign: 'center',
     marginTop: 2,
@@ -3353,7 +3353,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   },
   seeAllText: {
     fontSize: 14,
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#818CF8' : '#4F46E5',
     fontWeight: '600',
     fontFamily: 'System',
   },
@@ -3364,7 +3364,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   emptyStateText: {
     fontSize: 16,
     fontWeight: '600',
-    color: isDark ? '#A78BFA' : '#8B5CF6', // Purple accent
+    color: isDark ? '#F8FAFC' : '#1F2937',
     fontFamily: 'System',
     marginTop: 10,
   },
