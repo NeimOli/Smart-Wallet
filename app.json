@@ -12,7 +12,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.smartwallet.app",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "Allow Smart Wallet to use Face ID for quick and secure payment verification."
       }
     },
     "android": {

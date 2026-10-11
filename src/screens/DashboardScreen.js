@@ -672,8 +672,9 @@ const DashboardScreen = ({ navigation, route }) => {
 
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
-        fallbackLabel: 'Cancel',
+        fallbackLabel: '',
         cancelLabel: 'Cancel',
+        disableDeviceFallback: true,
       });
 
       if (!result.success) {
@@ -752,8 +753,9 @@ const DashboardScreen = ({ navigation, route }) => {
 
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
-        fallbackLabel: 'Cancel',
+        fallbackLabel: '',
         cancelLabel: 'Cancel',
+        disableDeviceFallback: true,
       });
 
       if (result.success) {
@@ -1419,29 +1421,37 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
       const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+      const supportedTypes = await LocalAuthentication.supportedAuthenticationTypesAsync();
 
       if (!hasHardware || !isEnrolled) {
         Alert.alert(
-          'Face Scan / Biometric',
-          'Face recognition or Biometric lock is not set up on this device. Please enter your 4-digit PIN (default: 1234) to confirm.'
+          'Face ID Not Available',
+          'Face ID or biometric lock is not set up on this device. Please enter your 4-digit PIN (default: 1234) to confirm.'
         );
         return;
       }
 
+      const isFaceId = supportedTypes.includes(LocalAuthentication.AuthenticationType.FACIAL_RECOGNITION);
+
+      // disableDeviceFallback: true forces iOS to show the native Face ID scanner
+      // instead of immediately requesting the iPhone passcode!
       const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: `Face Scan Verification to send Rs.${sendAmount}`,
+        promptMessage: `Verify with ${isFaceId ? 'Face ID' : 'biometrics'} to send Rs.${sendAmount}`,
         cancelLabel: 'Use PIN Instead',
-        fallbackLabel: 'Use PIN'
+        fallbackLabel: '', // Suppresses the iPhone device passcode fallback prompt
+        disableDeviceFallback: true, // Forces iPhone Face ID
       });
 
       if (res.success) {
         setEnteredPin('');
         setPinError('');
         await executeSendMoney();
+      } else if (res.error && res.error !== 'user_cancel') {
+        setPinError('Face ID not recognized. Please enter PIN.');
       }
     } catch (e) {
       console.log('Biometric transfer error:', e);
-      Alert.alert('Notice', 'Face scan cancelled or failed. Please enter your PIN.');
+      setPinError('Face ID cancelled or failed. Please enter your PIN.');
     }
   };
 

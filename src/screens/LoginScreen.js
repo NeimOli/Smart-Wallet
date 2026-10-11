@@ -408,9 +408,9 @@ const LoginScreen = ({ navigation }) => {
       
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
-        fallbackLabel: 'Use password',
+        fallbackLabel: '',
         cancelLabel: 'Cancel',
-        disableDeviceFallback: false,
+        disableDeviceFallback: true,
       });
 
       console.log('LoginScreen: Biometric auth result:', result);
@@ -739,8 +739,9 @@ const LoginScreen = ({ navigation }) => {
       
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: promptMessage,
-        fallbackLabel: 'Cancel',
+        fallbackLabel: '',
         cancelLabel: 'Cancel',
+        disableDeviceFallback: true,
       });
 
       if (result.success) {
