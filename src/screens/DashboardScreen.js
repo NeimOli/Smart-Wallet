@@ -4697,7 +4697,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     fontSize: 14,
     color: colors.textSecondary,
   },
-  expenseAmount: {
+  expenseAmountCol: {
     alignItems: 'flex-end',
   },
   expenseValue: {

@@ -398,7 +398,7 @@ const SmartyChatModal = ({
                 onPress={onClose}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Ionicons name="close" size={22} color="#1F2937" />
+                <Ionicons name="close" size={22} color={colors.text} />
               </TouchableOpacity>
             </View>
           </View>
@@ -673,7 +673,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: colors.border,
   },
   quickPromptsScroll: {
     paddingHorizontal: 16,
@@ -694,7 +694,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   },
   quickPromptText: {
     fontSize: 13,
-    color: '#1E293B',
+    color: colors.text,
     fontWeight: '700',
     letterSpacing: -0.1,
   },
@@ -789,7 +789,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     letterSpacing: 0.1,
   },
   assistantText: {
-    color: '#1E293B',
+    color: colors.text,
     fontWeight: '400',
   },
   userText: {
@@ -900,7 +900,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     backgroundColor: colors.background,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: '#DDE3EE',
+    borderColor: colors.border,
     paddingHorizontal: 16,
     paddingTop: 11,
     paddingBottom: 11,
@@ -982,7 +982,7 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   ticketFieldLabel: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: colors.text,
     marginBottom: 6,
     marginTop: 10,
   },
