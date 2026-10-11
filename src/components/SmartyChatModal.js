@@ -25,34 +25,42 @@ const { width, height } = Dimensions.get('window');
 
 // Quick prompt suggestions in English
 const QUICK_SUGGESTIONS_EN = [
-  { id: '1', title: '💸 Send Money', query: 'How do I send money in SmartWallet?' },
-  { id: '2', title: '📷 Scan QR Code', query: 'How does QR scan and receive work in SmartWallet?' },
-  { id: '3', title: '➕ Log an Expense', query: 'How do I add an expense and track categories?' },
-  { id: '4', title: '💳 Add Money', query: 'How do I add money to my SmartWallet balance?' },
-  { id: '5', title: '📊 Budget & Alerts', query: 'How do I set a monthly budget and get alerts?' },
-  { id: '6', title: '🔒 Biometric Login', query: 'How do I enable Fingerprint or Face ID login?' },
-  { id: '7', title: '⚠️ Failed Payment', query: 'My transaction is pending or failed. What should I do?' },
-  { id: '8', title: '🎫 Support Ticket', query: 'I want to talk to human customer care and file a ticket.' }
+  { id: '1', title: '💰 My Balance', query: 'What is my current balance?' },
+  { id: '2', title: '💸 Send Money', query: 'How do I send money in SmartWallet?' },
+  { id: '3', title: '📷 Scan QR Code', query: 'How does QR scan and receive work in SmartWallet?' },
+  { id: '4', title: '➕ Log an Expense', query: 'How do I add an expense and track categories?' },
+  { id: '5', title: '💳 Add Money', query: 'How do I add money to my SmartWallet balance?' },
+  { id: '6', title: '📊 Budget & Alerts', query: 'How do I set a monthly budget and get alerts?' },
+  { id: '7', title: '🔒 Biometric Login', query: 'How do I enable Fingerprint or Face ID login?' },
+  { id: '8', title: '🛡️ Is App Safe?', query: 'Is SmartWallet safe and secure?' },
+  { id: '9', title: '⚠️ Failed Payment', query: 'My transaction is pending or failed. What should I do?' },
+  { id: '10', title: '🎫 Support Ticket', query: 'I want to talk to human customer care and file a ticket.' }
 ];
 
 // Quick prompt suggestions in Nepali
 const QUICK_SUGGESTIONS_NP = [
-  { id: '1', title: '💸 पैसा पठाउने', query: 'स्मार्टवालेटमा पैसा कसरी पठाउने?' },
-  { id: '2', title: '📷 क्युआर स्क्यान', query: 'क्युआर कोड स्क्यान तथा भुक्तानी कसरी गर्ने?' },
-  { id: '3', title: '➕ खर्च थप्ने', query: 'दैनिक खर्च कसरी रेकर्ड गर्ने?' },
-  { id: '4', title: '💳 पैसा थप्ने', query: 'वालेटमा ब्यालेन्स कसरी थप्ने?' },
-  { id: '5', title: '📊 बजेट तथा अलर्ट', query: 'मासिक बजेट कसरी सेट गर्ने?' },
-  { id: '6', title: '🔒 बायोमेट्रिक सुरक्षा', query: 'फिंगरप्रिन्ट वा फेस आईडी कसरी अन गर्ने?' },
-  { id: '7', title: '⚠️ कारोबार समस्या', query: 'मेरो पेमेन्ट फेल भयो, के गर्ने?' },
-  { id: '8', title: '🎫 सहायता टिकट', query: 'मलाई कस्टमर सपोर्टमा टिकट दर्ता गर्नु छ।' }
+  { id: '1', title: '💰 मेरो ब्यालेन्स', query: 'मेरो ब्यालेन्स कति छ?' },
+  { id: '2', title: '💸 पैसा पठाउने', query: 'स्मार्टवालेटमा पैसा कसरी पठाउने?' },
+  { id: '3', title: '📷 क्युआर स्क्यान', query: 'क्युआर कोड स्क्यान तथा भुक्तानी कसरी गर्ने?' },
+  { id: '4', title: '➕ खर्च थप्ने', query: 'दैनिक खर्च कसरी रेकर्ड गर्ने?' },
+  { id: '5', title: '💳 पैसा थप्ने', query: 'वालेटमा ब्यालेन्स कसरी थप्ने?' },
+  { id: '6', title: '📊 बजेट तथा अलर्ट', query: 'मासिक बजेट कसरी सेट गर्ने?' },
+  { id: '7', title: '🔒 बायोमेट्रिक सुरक्षा', query: 'फिंगरप्रिन्ट वा फेस आईडी कसरी अन गर्ने?' },
+  { id: '8', title: '🛡️ के एप सुरक्षित छ?', query: 'के स्मार्टवालेट सुरक्षित छ?' },
+  { id: '9', title: '⚠️ कारोबार समस्या', query: 'मेरो पेमेन्ट फेल भयो, के गर्ने?' },
+  { id: '10', title: '🎫 सहायता टिकट', query: 'मलाई कस्टमर सपोर्टमा टिकट दर्ता गर्नु छ।' }
 ];
 
 const SmartyChatModal = ({
-
   visible,
   onClose,
   userProfile,
   balance,
+  expenses = [],
+  monthlyBudget = 1000,
+  biometricType = null,
+  biometricEnabled = false,
+  selectedLanguage = 'nepali',
   onOpenSendMoney,
   onOpenAddExpense,
   onOpenAddMoney,
@@ -66,7 +74,7 @@ const SmartyChatModal = ({
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [currentLang, setCurrentLang] = useState('en'); // 'en' or 'np'
+  const [currentLang, setCurrentLang] = useState(selectedLanguage === 'english' ? 'en' : 'np'); // 'en' or 'np'
   const [showTicketModal, setShowTicketModal] = useState(false);
 
   // Ticket states
@@ -80,19 +88,20 @@ const SmartyChatModal = ({
   useEffect(() => {
     if (visible && messages.length === 0) {
       const name = userProfile?.firstName || 'Friend';
+      const isNp = currentLang === 'np' || selectedLanguage === 'nepali';
       setMessages([
         {
           id: 'welcome-1',
           sender: 'assistant',
-          text: `👋 Hello ${name}! I'm **Smarty**, your personal **SmartWallet** AI Guide & Customer Care Assistant.\n\nAsk me anything about your balance, sending money, scanning QRs, logging expenses, or solving transaction issues.\n\nTap any quick topic below to get started!`,
+          text: isNp
+            ? `👋 नमस्ते ${name}! म **Smarty**, तपाईंको व्यक्तिगत **SmartWallet** एआई गाइड तथा ग्राहक सहायता सहायक।\n\nमलाई आफ्नो ब्यालेन्स, पैसा पठाउने तरिका, क्युआर भुक्तानी, दैनिक खर्च रेकर्ड वा कुनै पनि कारोबार समस्या सम्बन्धी सोध्न सक्नुहुन्छ।\n\nसुरु गर्न तलका विषयहरू ट्याप गर्नुहोस् वा सन्देश लेख्नुहोस्!`
+            : `👋 Hello ${name}! I'm **Smarty**, your personal **SmartWallet** AI Guide & Customer Care Assistant.\n\nAsk me anything about your balance, sending money, scanning QRs, logging expenses, or solving transaction issues.\n\nTap any quick topic below to get started!`,
           action: null,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
     }
-  }, [visible, userProfile]);
-
-
+  }, [visible, userProfile, selectedLanguage]);
 
   // Scroll to end when messages change
   const scrollToBottom = () => {
@@ -143,7 +152,12 @@ const SmartyChatModal = ({
       userName: userProfile?.firstName || 'User',
       userId: userProfile?.id || userProfile?.userId || '',
       balance: balance !== undefined ? balance : 0,
-      phone: userProfile?.phoneNumber || ''
+      phone: userProfile?.phoneNumber || '',
+      expenses: expenses || [],
+      monthlyBudget: monthlyBudget || 1000,
+      biometricType: biometricType || null,
+      biometricEnabled: biometricEnabled || false,
+      selectedLanguage: currentLang === 'np' ? 'nepali' : 'english'
     };
 
     try {
@@ -386,6 +400,15 @@ const SmartyChatModal = ({
             </View>
 
             <View style={styles.headerRight}>
+              <TouchableOpacity
+                style={styles.langToggleBtn}
+                onPress={() => setCurrentLang((prev) => (prev === 'en' ? 'np' : 'en'))}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.langToggleText}>
+                  {currentLang === 'np' ? '🇳🇵 NP' : '🇬🇧 EN'}
+                </Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.headerIconBtn}
                 onPress={handleClearChat}
@@ -651,6 +674,22 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  langToggleBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: isDark ? '#312E81' : '#EEF2FF',
+    borderWidth: 1,
+    borderColor: isDark ? '#4338CA' : '#C7D2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4F46E5',
+    letterSpacing: 0.2,
   },
   headerIconBtn: {
     width: 36,

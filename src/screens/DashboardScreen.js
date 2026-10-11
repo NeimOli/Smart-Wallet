@@ -3749,6 +3749,11 @@ const DashboardScreen = ({ navigation, route }) => {
         onClose={() => setShowSmartyModal(false)}
         userProfile={userProfile}
         balance={balance}
+        expenses={expenses}
+        monthlyBudget={monthlyBudget}
+        biometricType={biometricType}
+        biometricEnabled={biometricEnabled}
+        selectedLanguage={selectedLanguage}
         onOpenSendMoney={() => setShowSendMoneyModal(true)}
         onOpenAddExpense={() => setShowExpenseModal(true)}
         onOpenAddMoney={() => setShowPaymentModal(true)}
