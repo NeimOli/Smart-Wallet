@@ -1647,7 +1647,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 onPress={() => setShowSmartyModal(true)}
                 activeOpacity={0.8}
               >
-                <Ionicons name="headset" size={16} color="#4F46E5" />
+                <Ionicons name="headset" size={16} color={isDark ? '#C7D2FE' : '#4F46E5'} />
                 <Text style={styles.smartyHeaderButtonText}>Ask Smarty</Text>
                 <View style={styles.onlineDotHeader} />
               </TouchableOpacity>
@@ -2264,56 +2264,78 @@ const DashboardScreen = ({ navigation, route }) => {
             </View>
 
             {/* Language Settings */}
-            <View style={styles.profileSection}>
-              <Text style={styles.profileSectionTitle}>{t('languageSettings')}</Text>
+            <View style={styles.langSectionCard}>
+              <View style={styles.langSectionHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.langSectionTitle}>{t('languageSettings')}</Text>
+                  <Text style={styles.langSectionSubtitle}>Choose your preferred display language</Text>
+                </View>
+              </View>
 
-              <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>{t('preferredLanguage')}</Text>
-                <TouchableOpacity
-                  style={styles.languageDropdown}
-                  onPress={() => setShowLanguageDropdown(!showLanguageDropdown)}
-                >
-                  <Text style={styles.languageDropdownText}>
-                    {nepaliLanguages.find(lang => lang.code === selectedLanguage)?.name || 'नेपाली'}
+              {/* Attractive Dropdown Trigger Button */}
+              <TouchableOpacity
+                style={[styles.langDropdownTrigger, showLanguageDropdown && styles.langDropdownTriggerActive]}
+                activeOpacity={0.8}
+                onPress={() => setShowLanguageDropdown(!showLanguageDropdown)}
+              >
+                <View style={styles.langDropdownSelectedInfo}>
+                  <Text style={styles.langDropdownSelectedNative}>
+                    {nepaliLanguages.find(l => l.code === selectedLanguage)?.name || 'नेपाली'}
                   </Text>
+                  <Text style={styles.langDropdownSelectedEnglish}>
+                    ({nepaliLanguages.find(l => l.code === selectedLanguage)?.englishName || 'Nepali'})
+                  </Text>
+                </View>
+                <View style={[styles.langDropdownArrowWrap, showLanguageDropdown && styles.langDropdownArrowWrapOpen]}>
                   <Ionicons
                     name={showLanguageDropdown ? 'chevron-up' : 'chevron-down'}
-                    size={16}
-                    color="#667eea"
+                    size={18}
+                    color={isDark ? '#C7D2FE' : '#4F46E5'}
                   />
-                </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
 
-                {showLanguageDropdown && (
-                  <View style={styles.languageDropdownList}>
-                    <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled={true}>
-                      {nepaliLanguages.map((language) => (
+              {/* Attractive Dropdown List Menu */}
+              {showLanguageDropdown && (
+                <View style={styles.langDropdownMenu}>
+                  <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                    {nepaliLanguages.map((language, idx) => {
+                      const isSelected = selectedLanguage === language.code;
+                      const isLast = idx === nepaliLanguages.length - 1;
+                      return (
                         <TouchableOpacity
                           key={language.code}
                           style={[
-                            styles.languageDropdownItem,
-                            selectedLanguage === language.code && styles.languageDropdownItemSelected
+                            styles.langDropdownItem,
+                            isSelected && styles.langDropdownItemActive,
+                            isLast && { borderBottomWidth: 0 }
                           ]}
+                          activeOpacity={0.7}
                           onPress={() => {
                             setSelectedLanguage(language.code);
                             setShowLanguageDropdown(false);
                             updateLanguage(language.code);
                           }}
                         >
-                          <Text style={[
-                            styles.languageDropdownItemText,
-                            selectedLanguage === language.code && styles.languageDropdownItemTextSelected
-                          ]}>
-                            {language.name}
-                          </Text>
-                          <Text style={styles.languageDropdownItemEnglish}>
-                            {language.englishName}
-                          </Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.langDropdownItemNative, isSelected && styles.langDropdownItemNativeActive]}>
+                              {language.name}
+                            </Text>
+                            <Text style={[styles.langDropdownItemEnglish, isSelected && styles.langDropdownItemEnglishActive]}>
+                              {language.englishName}
+                            </Text>
+                          </View>
+                          {isSelected && (
+                            <View style={styles.langDropdownCheckCircle}>
+                              <Ionicons name="checkmark" size={13} color="#fff" />
+                            </View>
+                          )}
                         </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </View>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
             </View>
 
             {/* Appearance & Theme Settings */}
@@ -4039,72 +4061,124 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Language Dropdown Styles
-  languageDropdown: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 8,
+  // Language Settings Attractive Dropdown
+  langSectionCard: {
+    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    shadowColor: '#6366F1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.25 : 0.06,
+    shadowRadius: 10,
     elevation: 3,
   },
-  languageDropdownText: {
-    fontSize: 14,
+  langSectionHeader: {
+    marginBottom: 12,
+  },
+  langSectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  langSectionSubtitle: {
+    fontSize: 12,
     color: colors.textSecondary,
-    fontWeight: '500',
-    flex: 1,
+    marginTop: 2,
   },
-  languageDropdownList: {
-    position: 'absolute',
-    top: '100%',
-    left: 0,
-    right: 0,
-    backgroundColor: colors.card,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
-    zIndex: 1000,
-  },
-  languageDropdownItem: {
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  langDropdownTrigger: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderWidth: 1.5,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
   },
-  languageDropdownItemSelected: {
-    backgroundColor: isDark ? '#1E1B4B' : '#F0F4FF',
-    borderBottomColor: '#667eea',
+  langDropdownTriggerActive: {
+    borderColor: isDark ? '#818CF8' : '#6366F1',
+    backgroundColor: isDark ? '#1E1B4B' : '#EEF2FF',
   },
-  languageDropdownItemText: {
-    fontSize: 14,
+  langDropdownSelectedInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  langDropdownSelectedNative: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  langDropdownSelectedEnglish: {
+    fontSize: 13,
     color: colors.textSecondary,
     fontWeight: '500',
-    textAlign: 'left',
-    flex: 1,
   },
-  languageDropdownItemTextSelected: {
-    color: isDark ? '#A78BFA' : '#8B5CF6',
+  langDropdownArrowWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: isDark ? '#312E81' : '#E0E7FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  langDropdownArrowWrapOpen: {
+    backgroundColor: isDark ? '#4338CA' : '#C7D2FE',
+  },
+  langDropdownMenu: {
+    marginTop: 10,
+    backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.35 : 0.1,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  langDropdownItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: isDark ? '#1E293B' : '#F1F5F9',
+  },
+  langDropdownItemActive: {
+    backgroundColor: isDark ? '#1E1B4B' : '#F5F3FF',
+  },
+  langDropdownItemNative: {
+    fontSize: 14.5,
     fontWeight: '600',
+    color: colors.text,
   },
-  languageDropdownItemEnglish: {
+  langDropdownItemNativeActive: {
+    color: isDark ? '#C7D2FE' : '#4F46E5',
+    fontWeight: '800',
+  },
+  langDropdownItemEnglish: {
     fontSize: 12,
     color: colors.textSecondary,
-    fontStyle: 'italic',
-    textAlign: 'right',
+    marginTop: 1,
+  },
+  langDropdownItemEnglishActive: {
+    color: isDark ? '#A5B4FC' : '#6366F1',
+    fontWeight: '600',
+  },
+  langDropdownCheckCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#6366F1',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   // Analytics Styles
@@ -4433,23 +4507,23 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   smartyHeaderButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: isDark ? '#3730A3' : '#EEF2FF',
+    backgroundColor: isDark ? '#312E81' : '#EEF2FF',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: '#C7D2FE',
+    borderColor: isDark ? '#4F46E5' : '#C7D2FE',
     gap: 6,
-    shadowColor: '#667eea',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.4 : 0.12,
+    shadowRadius: 6,
+    elevation: 3,
   },
   smartyHeaderButtonText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#4F46E5',
+    color: isDark ? '#C7D2FE' : '#4F46E5',
   },
   onlineDotHeader: {
     width: 8,
