@@ -70,7 +70,6 @@ const DashboardScreen = ({ navigation, route }) => {
   const [lastSentTx, setLastSentTx] = useState(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [transactionPin, setTransactionPin] = useState('');
-  const [showPinModal, setShowPinModal] = useState(false);
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [showSetPinModal, setShowSetPinModal] = useState(false);
@@ -79,7 +78,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [createPinError, setCreatePinError] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
-  const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm
+  const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm, 5: PIN Verification
   const [amountDisplay, setAmountDisplay] = useState('0'); // For dial pad display
   const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
@@ -1366,6 +1365,8 @@ const DashboardScreen = ({ navigation, route }) => {
     setSendPurpose('');
     setSendRemarks('');
     setShowPurposeDropdown(false);
+    setEnteredPin('');
+    setPinError('');
   };
 
   const handleDownloadPdfReceipt = async () => {
@@ -1380,7 +1381,7 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  // Called when user clicks "Send Money" on Step 4
+  // Called when user clicks "Send Money" on Step 4 - transition to Step 5 (PIN Verification)
   const handleInitiateSendMoney = () => {
     const availableBalance = getTotalIncome() - getTotalExpenses();
     if (parseFloat(sendAmount) > availableBalance) {
@@ -1390,32 +1391,30 @@ const DashboardScreen = ({ navigation, route }) => {
 
     setEnteredPin('');
     setPinError('');
-
-    // If biometric login is enabled, offer quick biometric verification option as well
-    setShowPinModal(true);
+    setSendStep(5);
   };
 
   // Check PIN and execute transaction
-  const handleVerifyPinAndSend = async () => {
+  const handleVerifyPinAndSend = async (pinValue) => {
+    const pin = pinValue || enteredPin;
     const currentPin = transactionPin || '1234'; // Default PIN is 1234 if not customized
-    if (enteredPin.length < 4) {
+    if (pin.length < 4) {
       setPinError('Please enter full 4-digit PIN');
       return;
     }
 
-    if (enteredPin !== currentPin) {
+    if (pin !== currentPin) {
       setPinError('Incorrect PIN. Please try again.');
-      setEnteredPin('');
+      setTimeout(() => setEnteredPin(''), 400);
       return;
     }
 
-    setShowPinModal(false);
     setEnteredPin('');
     setPinError('');
     await executeSendMoney();
   };
 
-  // Biometric verification alternative inside PIN modal
+  // Biometric verification alternative inside Step 5
   const handleBiometricAuthForTransfer = async () => {
     if (!biometricSupported || !biometricEnrolled) {
       Alert.alert('Not Available', 'Biometric authentication is not configured on this device.');
@@ -1430,7 +1429,6 @@ const DashboardScreen = ({ navigation, route }) => {
       });
 
       if (res.success) {
-        setShowPinModal(false);
         setEnteredPin('');
         setPinError('');
         await executeSendMoney();
@@ -3174,6 +3172,8 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={styles.stepDot} />
                     <View style={styles.stepLine} />
                     <View style={styles.stepDot} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
                   </View>
                   <Text style={styles.stepTitle}>Enter Phone Number</Text>
                   <Text style={styles.stepSubtitle}>Send money via Smart Wallet</Text>
@@ -3206,6 +3206,8 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={[styles.stepDot, styles.stepCompleted]} />
                     <View style={[styles.stepLine, styles.stepLineCompleted]} />
                     <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
                     <View style={styles.stepLine} />
                     <View style={styles.stepDot} />
                     <View style={styles.stepLine} />
@@ -3293,6 +3295,8 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={[styles.stepDot, styles.stepCompleted]} />
                     <View style={[styles.stepLine, styles.stepLineCompleted]} />
                     <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
                     <View style={styles.stepLine} />
                     <View style={styles.stepDot} />
                   </View>
@@ -3391,6 +3395,8 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={[styles.stepDot, styles.stepCompleted]} />
                     <View style={[styles.stepLine, styles.stepLineCompleted]} />
                     <View style={[styles.stepDot, styles.stepActive]} />
+                    <View style={styles.stepLine} />
+                    <View style={styles.stepDot} />
                   </View>
                   <Text style={styles.stepTitle}>Confirm Transfer</Text>
                   <Text style={styles.stepSubtitle}>Review details before sending</Text>
@@ -3443,145 +3449,146 @@ const DashboardScreen = ({ navigation, route }) => {
                   </View>
                 </View>
               )}
+
+              {/* Step 5: Verify Transaction PIN */}
+              {sendStep === 5 && (
+                <View style={styles.sendStepContainer}>
+                  <View style={styles.stepIndicator}>
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepCompleted]} />
+                    <View style={[styles.stepLine, styles.stepLineCompleted]} />
+                    <View style={[styles.stepDot, styles.stepActive]} />
+                  </View>
+
+                  <View style={{ alignItems: 'center', width: '100%' }}>
+                    <View style={styles.pinIconWrap}>
+                      <Ionicons name="lock-closed" size={28} color="#4F46E5" />
+                    </View>
+                    <Text style={styles.stepTitle}>Enter Security PIN</Text>
+                    <Text style={styles.pinModalSubtitle}>
+                      Sending <Text style={{ fontWeight: '700', color: colors.text }}>Rs.{sendAmount}</Text> to{' '}
+                      <Text style={{ fontWeight: '700', color: colors.text }}>{sendRecipient || recipientPhone}</Text>
+                    </Text>
+
+                    {/* PIN Dots Indicator */}
+                    <View style={styles.pinDotsRow}>
+                      {[0, 1, 2, 3].map((index) => {
+                        const filled = enteredPin.length > index;
+                        return (
+                          <View
+                            key={index}
+                            style={[
+                              styles.pinDot,
+                              filled && styles.pinDotFilled,
+                              pinError && styles.pinDotError
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+
+                    {pinError ? (
+                      <Text style={styles.pinErrorMessage}>{pinError}</Text>
+                    ) : (
+                      <Text style={styles.pinDefaultHint}>
+                        {transactionPin ? 'Enter your 4-digit PIN' : 'Default PIN is 1234 (Set custom PIN in Profile)'}
+                      </Text>
+                    )}
+
+                    {/* Custom PIN Dial Pad */}
+                    <View style={styles.pinDialPad}>
+                      {[
+                        ['1', '2', '3'],
+                        ['4', '5', '6'],
+                        ['7', '8', '9'],
+                        ['biometric', '0', 'delete']
+                      ].map((row, rIdx) => (
+                        <View key={rIdx} style={styles.pinDialPadRow}>
+                          {row.map((btn) => {
+                            if (btn === 'biometric') {
+                              return biometricSupported ? (
+                                <TouchableOpacity
+                                  key={btn}
+                                  style={styles.pinKeySpecial}
+                                  onPress={handleBiometricAuthForTransfer}
+                                  disabled={sendProcessing}
+                                >
+                                  <Ionicons
+                                    name={biometricType === 'faceid' ? 'face-id' : 'finger-print'}
+                                    size={26}
+                                    color="#4F46E5"
+                                  />
+                                </TouchableOpacity>
+                              ) : (
+                                <View key={btn} style={styles.pinKeyPlaceholder} />
+                              );
+                            }
+
+                            if (btn === 'delete') {
+                              return (
+                                <TouchableOpacity
+                                  key={btn}
+                                  style={styles.pinKeySpecial}
+                                  disabled={sendProcessing}
+                                  onPress={() => {
+                                    setPinError('');
+                                    setEnteredPin((prev) => prev.slice(0, -1));
+                                  }}
+                                >
+                                  <Ionicons name="backspace-outline" size={24} color={colors.text} />
+                                </TouchableOpacity>
+                              );
+                            }
+
+                            return (
+                              <TouchableOpacity
+                                key={btn}
+                                style={styles.pinKey}
+                                activeOpacity={0.65}
+                                disabled={sendProcessing}
+                                onPress={() => {
+                                  setPinError('');
+                                  if (enteredPin.length < 4) {
+                                    const updated = enteredPin + btn;
+                                    setEnteredPin(updated);
+                                    if (updated.length === 4) {
+                                      handleVerifyPinAndSend(updated);
+                                    }
+                                  }
+                                }}
+                              >
+                                <Text style={styles.pinKeyText}>{btn}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      ))}
+                    </View>
+
+                    <View style={styles.sendButtonContainer}>
+                      <TouchableOpacity
+                        style={styles.sendButtonSecondary}
+                        onPress={handleSendMoneyBack}
+                        disabled={sendProcessing}
+                      >
+                        <Text style={styles.sendButtonTextSecondary}>Back</Text>
+                      </TouchableOpacity>
+                      {sendProcessing ? (
+                        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                          <ActivityIndicator size="small" color="#4F46E5" />
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              )}
             </ScrollView>
           )}
-        </View>
-      </Modal>
-
-      {/* TRANSACTION PIN VERIFICATION MODAL */}
-      <Modal
-        visible={showPinModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          setShowPinModal(false);
-          setEnteredPin('');
-          setPinError('');
-        }}
-      >
-        <View style={styles.pinModalOverlay}>
-          <View style={styles.pinModalCard}>
-            <View style={styles.pinIconWrap}>
-              <Ionicons name="lock-closed" size={28} color="#4F46E5" />
-            </View>
-            <Text style={styles.pinModalTitle}>Verify Transaction PIN</Text>
-            <Text style={styles.pinModalSubtitle}>
-              Sending <Text style={{ fontWeight: '700', color: colors.text }}>Rs.{sendAmount}</Text> to{' '}
-              <Text style={{ fontWeight: '700', color: colors.text }}>{sendRecipient || recipientPhone}</Text>
-            </Text>
-
-            {/* PIN Dots Indicator */}
-            <View style={styles.pinDotsRow}>
-              {[0, 1, 2, 3].map((index) => {
-                const filled = enteredPin.length > index;
-                return (
-                  <View
-                    key={index}
-                    style={[
-                      styles.pinDot,
-                      filled && styles.pinDotFilled,
-                      pinError && styles.pinDotError
-                    ]}
-                  />
-                );
-              })}
-            </View>
-
-            {pinError ? (
-              <Text style={styles.pinErrorMessage}>{pinError}</Text>
-            ) : (
-              <Text style={styles.pinDefaultHint}>
-                {transactionPin ? 'Enter your 4-digit PIN' : 'Default PIN is 1234 (Set custom PIN in Profile)'}
-              </Text>
-            )}
-
-            {/* Custom PIN Dial Pad */}
-            <View style={styles.pinDialPad}>
-              {[
-                ['1', '2', '3'],
-                ['4', '5', '6'],
-                ['7', '8', '9'],
-                ['biometric', '0', 'delete']
-              ].map((row, rIdx) => (
-                <View key={rIdx} style={styles.pinDialPadRow}>
-                  {row.map((btn) => {
-                    if (btn === 'biometric') {
-                      return biometricSupported ? (
-                        <TouchableOpacity
-                          key={btn}
-                          style={styles.pinKeySpecial}
-                          onPress={handleBiometricAuthForTransfer}
-                        >
-                          <Ionicons
-                            name={biometricType === 'faceid' ? 'face-id' : 'finger-print'}
-                            size={26}
-                            color="#4F46E5"
-                          />
-                        </TouchableOpacity>
-                      ) : (
-                        <View key={btn} style={styles.pinKeyPlaceholder} />
-                      );
-                    }
-
-                    if (btn === 'delete') {
-                      return (
-                        <TouchableOpacity
-                          key={btn}
-                          style={styles.pinKeySpecial}
-                          onPress={() => {
-                            setPinError('');
-                            setEnteredPin((prev) => prev.slice(0, -1));
-                          }}
-                        >
-                          <Ionicons name="backspace-outline" size={24} color={colors.text} />
-                        </TouchableOpacity>
-                      );
-                    }
-
-                    return (
-                      <TouchableOpacity
-                        key={btn}
-                        style={styles.pinKey}
-                        activeOpacity={0.65}
-                        onPress={() => {
-                          setPinError('');
-                          if (enteredPin.length < 4) {
-                            const updated = enteredPin + btn;
-                            setEnteredPin(updated);
-                            if (updated.length === 4) {
-                              const currentPin = transactionPin || '1234';
-                              if (updated === currentPin) {
-                                setShowPinModal(false);
-                                setEnteredPin('');
-                                setPinError('');
-                                executeSendMoney();
-                              } else {
-                                setPinError('Incorrect PIN. Please try again.');
-                                setTimeout(() => setEnteredPin(''), 300);
-                              }
-                            }
-                          }
-                        }}
-                      >
-                        <Text style={styles.pinKeyText}>{btn}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-
-            <TouchableOpacity
-              style={styles.pinCancelButton}
-              onPress={() => {
-                setShowPinModal(false);
-                setEnteredPin('');
-                setPinError('');
-              }}
-            >
-              <Text style={styles.pinCancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       </Modal>
 
