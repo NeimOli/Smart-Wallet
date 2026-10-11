@@ -37,6 +37,7 @@ import { deleteUserByEmail } from '../utils/deleteUser';
 import notificationService from '../utils/notifications';
 import { getTranslator } from '../utils/translations';
 import SmartyChatModal from '../components/SmartyChatModal';
+import { downloadReceiptPdf } from '../utils/receiptPdf';
 import {
   Poppins_400Regular,
   Poppins_500Medium,
@@ -66,6 +67,16 @@ const DashboardScreen = ({ navigation, route }) => {
   const [sendMethod, setSendMethod] = useState('eSewa');
   const [sendProcessing, setSendProcessing] = useState(false);
   const [sendSuccess, setSendSuccess] = useState(false);
+  const [lastSentTx, setLastSentTx] = useState(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [transactionPin, setTransactionPin] = useState('');
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [enteredPin, setEnteredPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [showSetPinModal, setShowSetPinModal] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [createPinError, setCreatePinError] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm
@@ -411,6 +422,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
     // Load saved language from storage
     loadLanguageFromStorage();
+    loadTransactionPin();
 
     // Update greeting based on current time
     setGreeting(getTimeBasedGreeting());
@@ -424,6 +436,17 @@ const DashboardScreen = ({ navigation, route }) => {
       loadBiometricSettings();
     }
   }, [userProfile]);
+
+  const loadTransactionPin = async () => {
+    try {
+      const savedPin = await AsyncStorage.getItem('userTransactionPin');
+      if (savedPin) {
+        setTransactionPin(savedPin);
+      }
+    } catch (e) {
+      console.log('Error loading transaction PIN:', e);
+    }
+  };
 
   const loadLanguageFromStorage = async () => {
     try {
@@ -1329,7 +1352,120 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  const handleSendMoney = async () => {
+  const resetSendMoneyModal = () => {
+    setSendSuccess(false);
+    setShowSendMoneyModal(false);
+    setLastSentTx(null);
+    setSendStep(1);
+    setSendAmount('');
+    setSendRecipient('');
+    setSendNote('');
+    setRecipientPhone('');
+    setRecipientName('');
+    setAmountDisplay('0');
+    setSendPurpose('');
+    setSendRemarks('');
+    setShowPurposeDropdown(false);
+  };
+
+  const handleDownloadPdfReceipt = async () => {
+    if (!lastSentTx) return;
+    try {
+      setIsDownloadingPdf(true);
+      await downloadReceiptPdf(lastSentTx);
+    } catch (error) {
+      console.error('Error downloading receipt:', error);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  // Called when user clicks "Send Money" on Step 4
+  const handleInitiateSendMoney = () => {
+    const availableBalance = getTotalIncome() - getTotalExpenses();
+    if (parseFloat(sendAmount) > availableBalance) {
+      Alert.alert('Insufficient Funds', `You only have Rs.${Math.max(0, availableBalance).toFixed(2)} in your wallet.`);
+      return;
+    }
+
+    setEnteredPin('');
+    setPinError('');
+
+    // If biometric login is enabled, offer quick biometric verification option as well
+    setShowPinModal(true);
+  };
+
+  // Check PIN and execute transaction
+  const handleVerifyPinAndSend = async () => {
+    const currentPin = transactionPin || '1234'; // Default PIN is 1234 if not customized
+    if (enteredPin.length < 4) {
+      setPinError('Please enter full 4-digit PIN');
+      return;
+    }
+
+    if (enteredPin !== currentPin) {
+      setPinError('Incorrect PIN. Please try again.');
+      setEnteredPin('');
+      return;
+    }
+
+    setShowPinModal(false);
+    setEnteredPin('');
+    setPinError('');
+    await executeSendMoney();
+  };
+
+  // Biometric verification alternative inside PIN modal
+  const handleBiometricAuthForTransfer = async () => {
+    if (!biometricSupported || !biometricEnrolled) {
+      Alert.alert('Not Available', 'Biometric authentication is not configured on this device.');
+      return;
+    }
+
+    try {
+      const res = await LocalAuthentication.authenticateAsync({
+        promptMessage: `Verify your ${biometricType === 'faceid' ? 'Face ID' : 'fingerprint'} to send Rs.${sendAmount}`,
+        cancelLabel: 'Use PIN Instead',
+        fallbackLabel: 'Use PIN'
+      });
+
+      if (res.success) {
+        setShowPinModal(false);
+        setEnteredPin('');
+        setPinError('');
+        await executeSendMoney();
+      }
+    } catch (e) {
+      console.log('Biometric transfer error:', e);
+    }
+  };
+
+  // Save customized PIN
+  const handleSaveNewPin = async () => {
+    if (newPin.length !== 4) {
+      setCreatePinError('PIN must be exactly 4 digits');
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setCreatePinError('PINs do not match');
+      return;
+    }
+
+    try {
+      await AsyncStorage.setItem('userTransactionPin', newPin);
+      setTransactionPin(newPin);
+      setShowSetPinModal(false);
+      setNewPin('');
+      setConfirmPin('');
+      setCreatePinError('');
+      Alert.alert('Success', 'Your Transaction PIN has been set successfully!');
+    } catch (e) {
+      console.error('Error saving PIN:', e);
+      Alert.alert('Error', 'Failed to save PIN. Please try again.');
+    }
+  };
+
+  const executeSendMoney = async () => {
     try {
       setSendProcessing(true);
 
@@ -1399,22 +1535,18 @@ const DashboardScreen = ({ navigation, route }) => {
       // Show success notification
       notificationService.showTransactionNotification('debit', numAmount, sendDescription);
 
+      setLastSentTx({
+        txId: docRef.id || `TXN-${Date.now().toString().slice(-8)}`,
+        amount: numAmount,
+        recipient: recipientDisplay,
+        recipientPhone: recipientPhone,
+        senderName: userProfile?.firstName ? `${userProfile.firstName} ${userProfile.lastName || ''}`.trim() : 'SmartWallet User',
+        senderPhone: getEffectivePhoneNumber() || '',
+        purpose: purposeCategories.find(cat => cat.id === sendPurpose)?.name || sendPurpose || 'Transfer',
+        remarks: sendRemarks || '',
+        date: new Date().toLocaleString()
+      });
       setSendSuccess(true);
-      setTimeout(() => {
-        setSendSuccess(false);
-        setShowSendMoneyModal(false);
-        // Reset all states
-        setSendStep(1);
-        setSendAmount('');
-        setSendRecipient('');
-        setSendNote('');
-        setRecipientPhone('');
-        setRecipientName('');
-        setAmountDisplay('0');
-        setSendPurpose('');
-        setSendRemarks('');
-        setShowPurposeDropdown(false);
-      }, 2000);
 
       await loadExpenses();
 
@@ -2549,6 +2681,132 @@ const DashboardScreen = ({ navigation, route }) => {
               )}
             </View>
 
+            {/* Transaction PIN Security Section */}
+            <View style={styles.profileSection}>
+              <Text style={styles.profileSectionTitle}>Transaction Security</Text>
+
+              {/* Main PIN Row Header Card */}
+              <TouchableOpacity
+                style={[
+                  styles.pinProfileRow,
+                  showSetPinModal && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 }
+                ]}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setShowSetPinModal(!showSetPinModal);
+                  setNewPin('');
+                  setConfirmPin('');
+                  setCreatePinError('');
+                }}
+              >
+                <View style={styles.pinProfileRowLeft}>
+                  <View style={styles.pinProfileIconBadge}>
+                    <Ionicons name="key" size={20} color="#4F46E5" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={styles.pinProfileRowTitle}>Transaction PIN</Text>
+                      {transactionPin ? (
+                        <View style={styles.pinActiveBadge}>
+                          <Text style={styles.pinActiveBadgeText}>Active</Text>
+                        </View>
+                      ) : (
+                        <View style={[styles.pinActiveBadge, { backgroundColor: isDark ? '#3730A3' : '#EEF2FF' }]}>
+                          <Text style={[styles.pinActiveBadgeText, { color: isDark ? '#C7D2FE' : '#4F46E5' }]}>Default (1234)</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.pinProfileRowSubtitle}>
+                      {transactionPin ? 'Custom 4-digit PIN is enabled for transfers' : 'Default PIN (1234) is currently in use'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={[styles.pinExpandChevronWrap, showSetPinModal && styles.pinExpandChevronWrapOpen]}>
+                  <Ionicons
+                    name={showSetPinModal ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={isDark ? '#C7D2FE' : '#4F46E5'}
+                  />
+                </View>
+              </TouchableOpacity>
+
+              {/* Expandable Set / Change PIN Card */}
+              {showSetPinModal && (
+                <View style={styles.pinInlineFormCard}>
+                  <Text style={styles.pinInlineFormTitle}>
+                    {transactionPin ? 'Change Your 4-Digit PIN' : 'Create Your 4-Digit PIN'}
+                  </Text>
+                  <Text style={styles.pinInlineFormSubtitle}>
+                    This PIN will be required every time you send money.
+                  </Text>
+
+                  {/* Input 1: New PIN */}
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.setPinInputLabel}>New 4-digit PIN</Text>
+                    <TextInput
+                      style={styles.setPinTextInput}
+                      value={newPin}
+                      onChangeText={(t) => {
+                        setCreatePinError('');
+                        setNewPin(t.replace(/[^0-9]/g, '').slice(0, 4));
+                      }}
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={4}
+                      placeholder="••••"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+
+                  {/* Input 2: Confirm PIN */}
+                  <View style={{ marginBottom: 14 }}>
+                    <Text style={styles.setPinInputLabel}>Confirm PIN</Text>
+                    <TextInput
+                      style={styles.setPinTextInput}
+                      value={confirmPin}
+                      onChangeText={(t) => {
+                        setCreatePinError('');
+                        setConfirmPin(t.replace(/[^0-9]/g, '').slice(0, 4));
+                      }}
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={4}
+                      placeholder="••••"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+
+                  {createPinError ? (
+                    <Text style={styles.pinErrorMessage}>{createPinError}</Text>
+                  ) : null}
+
+                  {/* Action buttons */}
+                  <View style={styles.setPinActionsRow}>
+                    <TouchableOpacity
+                      style={styles.setPinCancelBtn}
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setShowSetPinModal(false);
+                        setNewPin('');
+                        setConfirmPin('');
+                        setCreatePinError('');
+                      }}
+                    >
+                      <Text style={styles.setPinCancelBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.setPinSaveBtn}
+                      activeOpacity={0.8}
+                      onPress={handleSaveNewPin}
+                    >
+                      <Text style={styles.setPinSaveBtnText}>Save PIN</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+
             {/* Account Stats */}
             <View style={styles.profileSection}>
               <Text style={styles.profileSectionTitle}>{t('accountStatistics')}</Text>
@@ -2837,28 +3095,71 @@ const DashboardScreen = ({ navigation, route }) => {
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Send Money</Text>
-            <TouchableOpacity onPress={() => {
-              setShowSendMoneyModal(false);
-              setSendStep(1);
-              setSendAmount('');
-              setSendRecipient('');
-              setSendNote('');
-              setRecipientPhone('');
-              setRecipientName('');
-              setAmountDisplay('0');
-              setSendPurpose('');
-              setSendRemarks('');
-              setShowPurposeDropdown(false);
-            }}>
+            <TouchableOpacity onPress={resetSendMoneyModal}>
               <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
             </TouchableOpacity>
           </View>
 
           {sendSuccess ? (
             <View style={styles.successContainer}>
-              <Ionicons name="checkmark-circle" size={80} color="#10B981" />
-              <Text style={styles.successTitle}>Money Sent!</Text>
-              <Text style={styles.successMessage}>Rs.{sendAmount} sent to {sendRecipient}</Text>
+              <View style={styles.successIconBadge}>
+                <Ionicons name="checkmark-circle" size={72} color="#10B981" />
+              </View>
+              <Text style={styles.successTitle}>Payment Successful!</Text>
+              <Text style={styles.successMessage}>
+                Rs.{parseFloat(sendAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sent successfully to {sendRecipient || recipientPhone}
+              </Text>
+
+              {/* Receipt Summary Card */}
+              <View style={styles.receiptSummaryCard}>
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLabel}>Transaction ID</Text>
+                  <Text style={styles.receiptValueMono}>{lastSentTx?.txId?.slice(0, 16) || 'Completed'}</Text>
+                </View>
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLabel}>Recipient Phone</Text>
+                  <Text style={styles.receiptValue}>{recipientPhone || 'N/A'}</Text>
+                </View>
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLabel}>Purpose</Text>
+                  <Text style={styles.receiptValue}>
+                    {purposeCategories.find(cat => cat.id === sendPurpose)?.name || 'Transfer'}
+                  </Text>
+                </View>
+                {sendRemarks ? (
+                  <View style={[styles.receiptRow, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.receiptLabel}>Remarks</Text>
+                    <Text style={styles.receiptValue}>{sendRemarks}</Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Action Buttons: Download PDF & Done */}
+              <View style={styles.successActionsContainer}>
+                <TouchableOpacity
+                  style={styles.downloadPdfButton}
+                  activeOpacity={0.8}
+                  onPress={handleDownloadPdfReceipt}
+                  disabled={isDownloadingPdf}
+                >
+                  {isDownloadingPdf ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <Ionicons name="document-text-outline" size={20} color="#fff" />
+                      <Text style={styles.downloadPdfButtonText}>Download Receipt (PDF)</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.doneSuccessButton}
+                  activeOpacity={0.8}
+                  onPress={resetSendMoneyModal}
+                >
+                  <Text style={styles.doneSuccessButtonText}>Done</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
             <ScrollView style={styles.modalContent}>
@@ -3130,7 +3431,7 @@ const DashboardScreen = ({ navigation, route }) => {
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.sendButton}
-                      onPress={handleSendMoney}
+                      onPress={handleInitiateSendMoney}
                       disabled={sendProcessing}
                     >
                       {sendProcessing ? (
@@ -3144,6 +3445,143 @@ const DashboardScreen = ({ navigation, route }) => {
               )}
             </ScrollView>
           )}
+        </View>
+      </Modal>
+
+      {/* TRANSACTION PIN VERIFICATION MODAL */}
+      <Modal
+        visible={showPinModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setShowPinModal(false);
+          setEnteredPin('');
+          setPinError('');
+        }}
+      >
+        <View style={styles.pinModalOverlay}>
+          <View style={styles.pinModalCard}>
+            <View style={styles.pinIconWrap}>
+              <Ionicons name="lock-closed" size={28} color="#4F46E5" />
+            </View>
+            <Text style={styles.pinModalTitle}>Verify Transaction PIN</Text>
+            <Text style={styles.pinModalSubtitle}>
+              Sending <Text style={{ fontWeight: '700', color: colors.text }}>Rs.{sendAmount}</Text> to{' '}
+              <Text style={{ fontWeight: '700', color: colors.text }}>{sendRecipient || recipientPhone}</Text>
+            </Text>
+
+            {/* PIN Dots Indicator */}
+            <View style={styles.pinDotsRow}>
+              {[0, 1, 2, 3].map((index) => {
+                const filled = enteredPin.length > index;
+                return (
+                  <View
+                    key={index}
+                    style={[
+                      styles.pinDot,
+                      filled && styles.pinDotFilled,
+                      pinError && styles.pinDotError
+                    ]}
+                  />
+                );
+              })}
+            </View>
+
+            {pinError ? (
+              <Text style={styles.pinErrorMessage}>{pinError}</Text>
+            ) : (
+              <Text style={styles.pinDefaultHint}>
+                {transactionPin ? 'Enter your 4-digit PIN' : 'Default PIN is 1234 (Set custom PIN in Profile)'}
+              </Text>
+            )}
+
+            {/* Custom PIN Dial Pad */}
+            <View style={styles.pinDialPad}>
+              {[
+                ['1', '2', '3'],
+                ['4', '5', '6'],
+                ['7', '8', '9'],
+                ['biometric', '0', 'delete']
+              ].map((row, rIdx) => (
+                <View key={rIdx} style={styles.pinDialPadRow}>
+                  {row.map((btn) => {
+                    if (btn === 'biometric') {
+                      return biometricSupported ? (
+                        <TouchableOpacity
+                          key={btn}
+                          style={styles.pinKeySpecial}
+                          onPress={handleBiometricAuthForTransfer}
+                        >
+                          <Ionicons
+                            name={biometricType === 'faceid' ? 'face-id' : 'finger-print'}
+                            size={26}
+                            color="#4F46E5"
+                          />
+                        </TouchableOpacity>
+                      ) : (
+                        <View key={btn} style={styles.pinKeyPlaceholder} />
+                      );
+                    }
+
+                    if (btn === 'delete') {
+                      return (
+                        <TouchableOpacity
+                          key={btn}
+                          style={styles.pinKeySpecial}
+                          onPress={() => {
+                            setPinError('');
+                            setEnteredPin((prev) => prev.slice(0, -1));
+                          }}
+                        >
+                          <Ionicons name="backspace-outline" size={24} color={colors.text} />
+                        </TouchableOpacity>
+                      );
+                    }
+
+                    return (
+                      <TouchableOpacity
+                        key={btn}
+                        style={styles.pinKey}
+                        activeOpacity={0.65}
+                        onPress={() => {
+                          setPinError('');
+                          if (enteredPin.length < 4) {
+                            const updated = enteredPin + btn;
+                            setEnteredPin(updated);
+                            if (updated.length === 4) {
+                              const currentPin = transactionPin || '1234';
+                              if (updated === currentPin) {
+                                setShowPinModal(false);
+                                setEnteredPin('');
+                                setPinError('');
+                                executeSendMoney();
+                              } else {
+                                setPinError('Incorrect PIN. Please try again.');
+                                setTimeout(() => setEnteredPin(''), 300);
+                              }
+                            }
+                          }
+                        }}
+                      >
+                        <Text style={styles.pinKeyText}>{btn}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              style={styles.pinCancelButton}
+              onPress={() => {
+                setShowPinModal(false);
+                setEnteredPin('');
+                setPinError('');
+              }}
+            >
+              <Text style={styles.pinCancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
 
@@ -4385,21 +4823,107 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   // Send Money Styles
   successContainer: {
     flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 60,
+    justifyContent: 'center',
+    paddingVertical: 30,
+    paddingHorizontal: 20,
+  },
+  successIconBadge: {
+    marginBottom: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   successTitle: {
     fontSize: 24,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#10B981',
-    marginTop: 16,
-    marginBottom: 8,
+    marginBottom: 6,
+    textAlign: 'center',
+    letterSpacing: -0.3,
   },
   successMessage: {
-    fontSize: 16,
+    fontSize: 15,
     color: colors.textSecondary,
     textAlign: 'center',
+    marginBottom: 20,
+    paddingHorizontal: 10,
+    lineHeight: 22,
+  },
+  receiptSummaryCard: {
+    width: '100%',
+    backgroundColor: isDark ? '#1E293B' : '#F8FAFC',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1.5,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    marginBottom: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  receiptRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: isDark ? '#334155' : '#EEF2F6',
+  },
+  receiptLabel: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    fontWeight: '500',
+  },
+  receiptValue: {
+    fontSize: 13.5,
+    color: colors.text,
+    fontWeight: '700',
+  },
+  receiptValueMono: {
+    fontSize: 12.5,
+    color: isDark ? '#818CF8' : '#4F46E5',
+    fontWeight: '700',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  successActionsContainer: {
+    width: '100%',
+    gap: 12,
+  },
+  downloadPdfButton: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#4F46E5',
+    paddingVertical: 15,
+    borderRadius: 14,
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: isDark ? 0.4 : 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  downloadPdfButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.1,
+  },
+  doneSuccessButton: {
+    width: '100%',
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isDark ? '#334155' : '#E2E8F0',
+  },
+  doneSuccessButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
   },
   sendButton: {
     backgroundColor: '#F59E0B',
@@ -4413,6 +4937,267 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  // PIN Verification Modal Styles
+  pinModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  pinModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: isDark ? 0.4 : 0.15,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  pinIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: isDark ? '#312E81' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: isDark ? '#4F46E5' : '#C7D2FE',
+  },
+  pinModalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  pinModalSubtitle: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 20,
+    paddingHorizontal: 10,
+  },
+  pinDotsRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: 12,
+  },
+  pinDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: isDark ? '#475569' : '#CBD5E1',
+    backgroundColor: 'transparent',
+  },
+  pinDotFilled: {
+    backgroundColor: '#4F46E5',
+    borderColor: '#4F46E5',
+  },
+  pinDotError: {
+    borderColor: '#EF4444',
+    backgroundColor: '#EF4444',
+  },
+  pinErrorMessage: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#EF4444',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  pinDefaultHint: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    marginBottom: 14,
+    textAlign: 'center',
+    fontStyle: 'italic',
+  },
+  pinDialPad: {
+    width: '100%',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  pinDialPadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  pinKey: {
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: isDark ? '#0F172A' : '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+  },
+  pinKeyText: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinKeySpecial: {
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pinKeyPlaceholder: {
+    flex: 1,
+    height: 52,
+  },
+  pinCancelButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    marginTop: 2,
+  },
+  pinCancelButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  setPinInputLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginBottom: 6,
+  },
+  setPinTextInput: {
+    backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+    letterSpacing: 8,
+    textAlign: 'center',
+  },
+  setPinActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 10,
+  },
+  setPinCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: isDark ? '#334155' : '#E2E8F0',
+    alignItems: 'center',
+  },
+  setPinCancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  setPinSaveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#4F46E5',
+    alignItems: 'center',
+  },
+  setPinSaveBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  pinActiveBadge: {
+    backgroundColor: '#064E3B',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  pinActiveBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  pinExpandChevronWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: isDark ? '#312E81' : '#E0E7FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pinExpandChevronWrapOpen: {
+    backgroundColor: isDark ? '#4338CA' : '#C7D2FE',
+  },
+  pinInlineFormCard: {
+    backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
+    padding: 18,
+    borderWidth: 1.5,
+    borderTopWidth: 0,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+  },
+  pinInlineFormTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  pinInlineFormSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginBottom: 14,
+  },
+  pinProfileRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: isDark ? '#334155' : '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  pinProfileRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  pinProfileIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: isDark ? '#312E81' : '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pinProfileRowTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinProfileRowSubtitle: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   paymentMethodContainer: {
     flexDirection: 'row',
