@@ -78,6 +78,8 @@ const DashboardScreen = ({ navigation, route }) => {
   const [createPinError, setCreatePinError] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
+  const [recipientUserId, setRecipientUserId] = useState(null);
+  const [isCheckingRecipient, setIsCheckingRecipient] = useState(false);
   const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm, 5: PIN Verification
   const [amountDisplay, setAmountDisplay] = useState('0'); // For dial pad display
   const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
@@ -1183,13 +1185,74 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
-  // Send money step navigation
-  const handleSendMoneyStep1 = () => {
-    if (!recipientPhone || recipientPhone.length < 10) {
-      Alert.alert('Error', 'Please enter a valid phone number');
+  // Send money step navigation with real-time recipient verification
+  const handleSendMoneyStep1 = async () => {
+    const cleanedPhone = (recipientPhone || '').trim().replace(/\s+/g, '');
+    if (!cleanedPhone || cleanedPhone.length < 10) {
+      Alert.alert('Invalid Phone', 'Please enter a valid 10-digit phone number');
       return;
     }
-    setSendStep(2);
+
+    // Prevent sending money to oneself
+    const myPhone = getEffectivePhoneNumber();
+    const cleanMyPhone = (myPhone || '').replace('+977', '').trim();
+    const cleanInputPhone = cleanedPhone.replace('+977', '').trim();
+
+    if (cleanMyPhone && cleanInputPhone && cleanMyPhone === cleanInputPhone) {
+      Alert.alert('Self Transfer Not Allowed', 'You cannot send money to your own phone number.');
+      return;
+    }
+
+    setIsCheckingRecipient(true);
+    try {
+      // Check if recipient is registered on SmartWallet in Firestore
+      // Try both raw 10-digit and international formatted formats
+      const candidates = [
+        cleanedPhone,
+        `+977${cleanInputPhone}`,
+        cleanInputPhone
+      ];
+
+      const usersRef = collection(db, 'users');
+      let foundUser = null;
+
+      for (const phoneCandidate of candidates) {
+        const q = query(usersRef, where('phoneNumber', '==', phoneCandidate));
+        const snapshot = await getDocs(q);
+        if (!snapshot.empty) {
+          const docData = snapshot.docs[0].data();
+          foundUser = {
+            id: snapshot.docs[0].id,
+            uid: docData.uid || snapshot.docs[0].id,
+            ...docData
+          };
+          break;
+        }
+      }
+
+      if (!foundUser) {
+        Alert.alert(
+          'Account Not Found',
+          `The phone number ${cleanedPhone} is not registered on SmartWallet. Money can only be sent to registered SmartWallet users.`
+        );
+        setIsCheckingRecipient(false);
+        return;
+      }
+
+      const receiverFullName = [foundUser.firstName, foundUser.middleName, foundUser.lastName]
+        .filter(Boolean)
+        .join(' ') || foundUser.name || 'SmartWallet User';
+
+      setRecipientName(receiverFullName);
+      setSendRecipient(receiverFullName);
+      setRecipientUserId(foundUser.uid || foundUser.id);
+      setIsCheckingRecipient(false);
+      setSendStep(2);
+    } catch (err) {
+      console.error('Error verifying recipient phone:', err);
+      Alert.alert('Verification Error', 'Unable to verify recipient at this moment. Please check your internet connection.');
+      setIsCheckingRecipient(false);
+    }
   };
 
   const handleSendMoneyStep2 = () => {
@@ -1450,6 +1513,8 @@ const DashboardScreen = ({ navigation, route }) => {
     setSendNote('');
     setRecipientPhone('');
     setRecipientName('');
+    setRecipientUserId(null);
+    setIsCheckingRecipient(false);
     setAmountDisplay('0');
     setSendPurpose('');
     setSendRemarks('');
@@ -1612,11 +1677,17 @@ const DashboardScreen = ({ navigation, route }) => {
       }
 
       const recipientDisplay = sendRecipient || recipientPhone;
+      const senderNameDisplay = userProfile?.firstName
+        ? `${userProfile.firstName} ${userProfile.lastName || ''}`.trim()
+        : 'SmartWallet User';
+      const senderPhoneDisplay = getEffectivePhoneNumber() || '';
+
       const sendDescription = sendRemarks
         ? `Money sent to ${recipientDisplay} (${sendRemarks})`
         : `Money sent via Smart Wallet to ${recipientDisplay} - Phone: ${recipientPhone}`;
 
-      const newTx = {
+      // 1. Create DEBIT transaction for Sender (Expense)
+      const senderTx = {
         userId: resolvedUserId,
         description: sendDescription,
         amount: numAmount,
@@ -1626,13 +1697,67 @@ const DashboardScreen = ({ navigation, route }) => {
         date: new Date().toISOString(),
         recipient: recipientDisplay,
         recipientPhone: recipientPhone,
+        senderName: senderNameDisplay,
+        senderPhone: senderPhoneDisplay,
         purpose: sendPurpose || 'transfer',
         remarks: sendRemarks || '',
         createdAt: new Date()
       };
 
-      const docRef = await addDoc(collection(db, 'transactions'), newTx);
-      const createdTxWithId = { id: docRef.id, ...newTx };
+      const docRef = await addDoc(collection(db, 'transactions'), senderTx);
+      const createdTxWithId = { id: docRef.id, ...senderTx };
+
+      // 2. Resolve recipient's user ID if not already resolved
+      let finalRecipientUserId = recipientUserId;
+      if (!finalRecipientUserId && recipientPhone) {
+        try {
+          const cleanInputPhone = recipientPhone.trim().replace('+977', '');
+          const candidates = [recipientPhone.trim(), `+977${cleanInputPhone}`, cleanInputPhone];
+          const usersRef = collection(db, 'users');
+          for (const cand of candidates) {
+            const q = query(usersRef, where('phoneNumber', '==', cand));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+              const uData = snap.docs[0].data();
+              finalRecipientUserId = uData.uid || snap.docs[0].id;
+              break;
+            }
+          }
+        } catch (findErr) {
+          console.warn('Could not resolve recipient user id for credit:', findErr);
+        }
+      }
+
+      // 3. Create CREDIT transaction for Recipient (Income)
+      if (finalRecipientUserId) {
+        try {
+          const receiveDescription = sendRemarks
+            ? `Received Rs.${numAmount.toFixed(2)} from ${senderNameDisplay} (${sendRemarks})`
+            : `Received money via Smart Wallet from ${senderNameDisplay} (${senderPhoneDisplay})`;
+
+          const recipientTx = {
+            userId: finalRecipientUserId,
+            description: receiveDescription,
+            amount: numAmount,
+            type: 'income',
+            category: 'Transfer',
+            paymentMethod: 'Smart Wallet',
+            date: new Date().toISOString(),
+            senderName: senderNameDisplay,
+            senderPhone: senderPhoneDisplay,
+            recipient: recipientDisplay,
+            recipientPhone: recipientPhone,
+            purpose: sendPurpose || 'transfer',
+            remarks: sendRemarks || '',
+            createdAt: new Date()
+          };
+
+          await addDoc(collection(db, 'transactions'), recipientTx);
+          console.log('DashboardScreen: Successfully credited recipient account:', finalRecipientUserId);
+        } catch (creditErr) {
+          console.error('DashboardScreen: Error crediting recipient in transactions:', creditErr);
+        }
+      }
 
       // Optimistically update local expenses state immediately:
       // This guarantees the Total Balance deducts and Total Expenses increases instantly in UI!
@@ -1679,6 +1804,20 @@ const DashboardScreen = ({ navigation, route }) => {
     try {
       setLoading(true);
       await signOut(auth);
+
+      // Clean local session storage so the device is ready for another user or fresh login
+      try {
+        await AsyncStorage.multiRemove([
+          'lastLoggedInPhone',
+          'biometricUserPhone',
+          'biometricUserData',
+          'biometricEnabled',
+          'userTransactionPin'
+        ]);
+      } catch (storageErr) {
+        console.warn('DashboardScreen: Error clearing local auth keys during logout:', storageErr);
+      }
+
       navigation.reset({
         index: 0,
         routes: [{ name: 'Login' }],
@@ -3305,8 +3444,13 @@ const DashboardScreen = ({ navigation, route }) => {
                   <TouchableOpacity
                     style={styles.sendButton}
                     onPress={handleSendMoneyStep1}
+                    disabled={isCheckingRecipient}
                   >
-                    <Text style={styles.sendButtonText}>Proceed</Text>
+                    {isCheckingRecipient ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <Text style={styles.sendButtonText}>Proceed</Text>
+                    )}
                   </TouchableOpacity>
                 </View>
               )}
@@ -3326,7 +3470,9 @@ const DashboardScreen = ({ navigation, route }) => {
                     <View style={styles.stepDot} />
                   </View>
                   <Text style={styles.stepTitle}>Enter Amount</Text>
-                  <Text style={styles.stepSubtitle}>How much to send?</Text>
+                  <Text style={styles.stepSubtitle}>
+                    {recipientName ? `Sending to ${recipientName} (${recipientPhone})` : 'How much to send?'}
+                  </Text>
 
                   <View style={styles.amountDisplayContainer}>
                     <Text style={styles.currencySymbol}>Rs.</Text>

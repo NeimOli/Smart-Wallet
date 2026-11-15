@@ -320,7 +320,8 @@ const LoginScreen = ({ navigation }) => {
 
   const loadSavedCredentialsForPhone = async () => {
     try {
-      // 1. Check local AsyncStorage first for immediate Face ID login availability
+      // Check local device storage ONLY. We must never query random other users from Firestore!
+      // This ensures each phone only recognizes the user who actually logged into that device.
       const cachedPhone = (await AsyncStorage.getItem('biometricUserPhone')) || 
                           (await AsyncStorage.getItem('lastLoggedInPhone'));
       const cachedDataStr = await AsyncStorage.getItem('biometricUserData');
@@ -342,36 +343,13 @@ const LoginScreen = ({ navigation }) => {
           const cleanPhone = cachedPhone.replace(/^\+977/, '');
           setPhoneNumber(cleanPhone);
         }
-        console.log('LoginScreen: Loaded saved credentials from cache for:', cachedPhone);
-      }
-
-      // 2. Also check Firestore for user with biometricLoginEnabled
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('biometricLoginEnabled', '==', true)
-      );
-      const userSnapshot = await getDocs(usersQuery);
-      
-      if (!userSnapshot.empty) {
-        const userData = userSnapshot.docs[0].data();
-        const effectivePhone = userData.phoneNumber || cachedPhone;
-        setSavedCredentials({
-          phoneNumber: effectivePhone,
-          email: userData.email,
-          userData: userData,
-        });
-        
-        if (userData.biometricType) {
-          setBiometricType(userData.biometricType);
+        if (cachedUserData?.biometricType) {
+          setBiometricType(cachedUserData.biometricType);
         }
-        
-        if (effectivePhone && !phoneNumber) {
-          const cleanPhone = effectivePhone.replace(/^\+977/, '');
-          setPhoneNumber(cleanPhone);
-        }
-        console.log('LoginScreen: Found user with biometric enabled in Firestore:', effectivePhone);
-      } else if (!cachedPhone) {
-        console.log('LoginScreen: No user has biometric login enabled');
+        console.log('LoginScreen: Loaded saved credentials from local device for:', cachedPhone);
+      } else {
+        console.log('LoginScreen: Clean device - no credentials stored locally.');
+        setSavedCredentials(null);
       }
     } catch (error) {
       console.error('LoginScreen: Error loading saved credentials for phone:', error);
