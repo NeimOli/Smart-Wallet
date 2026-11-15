@@ -1239,8 +1239,7 @@ const DashboardScreen = ({ navigation, route }) => {
         return;
       }
 
-      // Format masked verification name: First 3 letters of first name + full surname
-      // Example: "Bibek Sharma" -> "Bib*** Sharma" or "Ram Thapa" -> "Ram Thapa"
+      // Show first 3 chars of first name + full surname
       const rawFirstName = (foundUser.firstName || foundUser.name || '').trim();
       const rawLastName = (foundUser.lastName || '').trim();
 
@@ -1705,7 +1704,7 @@ const DashboardScreen = ({ navigation, route }) => {
         ? `Money sent to ${recipientDisplay} (${sendRemarks})`
         : `Money sent via Smart Wallet to ${recipientDisplay} - Phone: ${recipientPhone}`;
 
-      // 1. Create DEBIT transaction for Sender (Expense)
+      // 1. Debit sender wallet (expense)
       const senderTx = {
         userId: resolvedUserId,
         description: sendDescription,
@@ -1726,7 +1725,7 @@ const DashboardScreen = ({ navigation, route }) => {
       const docRef = await addDoc(collection(db, 'transactions'), senderTx);
       const createdTxWithId = { id: docRef.id, ...senderTx };
 
-      // 2. Resolve recipient's user ID if not already resolved
+      // 2. Resolve recipient user ID
       let finalRecipientUserId = recipientUserId;
       if (!finalRecipientUserId && recipientPhone) {
         try {
@@ -1747,7 +1746,7 @@ const DashboardScreen = ({ navigation, route }) => {
         }
       }
 
-      // 3. Create CREDIT transaction for Recipient (Income)
+      // 3. Credit recipient wallet (income)
       if (finalRecipientUserId) {
         try {
           const receiveDescription = sendRemarks
@@ -1824,7 +1823,7 @@ const DashboardScreen = ({ navigation, route }) => {
       setLoading(true);
       await signOut(auth);
 
-      // Clean local session storage so the device is ready for another user or fresh login
+      // Clear active local session keys
       try {
         await AsyncStorage.multiRemove([
           'lastLoggedInPhone',

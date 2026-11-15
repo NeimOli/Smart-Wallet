@@ -320,8 +320,7 @@ const LoginScreen = ({ navigation }) => {
 
   const loadSavedCredentialsForPhone = async () => {
     try {
-      // Check local device storage ONLY. We must never query random other users from Firestore!
-      // This ensures each phone only recognizes the user who actually logged into that device.
+      // Read local device storage only
       const cachedPhone = (await AsyncStorage.getItem('biometricUserPhone')) || 
                           (await AsyncStorage.getItem('lastLoggedInPhone'));
       const cachedDataStr = await AsyncStorage.getItem('biometricUserData');
