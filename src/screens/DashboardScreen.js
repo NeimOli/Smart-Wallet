@@ -1239,12 +1239,31 @@ const DashboardScreen = ({ navigation, route }) => {
         return;
       }
 
+      // Format masked verification name: First 3 letters of first name + full surname
+      // Example: "Bibek Sharma" -> "Bib*** Sharma" or "Ram Thapa" -> "Ram Thapa"
+      const rawFirstName = (foundUser.firstName || foundUser.name || '').trim();
+      const rawLastName = (foundUser.lastName || '').trim();
+
+      let formattedDisplayName = '';
+      if (rawFirstName && rawLastName) {
+        const maskedFirst = rawFirstName.length > 3
+          ? `${rawFirstName.substring(0, 3)}***`
+          : rawFirstName;
+        formattedDisplayName = `${maskedFirst} ${rawLastName}`;
+      } else if (rawFirstName) {
+        formattedDisplayName = rawFirstName.length > 3
+          ? `${rawFirstName.substring(0, 3)}***`
+          : rawFirstName;
+      } else {
+        formattedDisplayName = 'SmartWallet User';
+      }
+
       const receiverFullName = [foundUser.firstName, foundUser.middleName, foundUser.lastName]
         .filter(Boolean)
         .join(' ') || foundUser.name || 'SmartWallet User';
 
-      setRecipientName(receiverFullName);
-      setSendRecipient(receiverFullName);
+      setRecipientName(formattedDisplayName);
+      setSendRecipient(formattedDisplayName);
       setRecipientUserId(foundUser.uid || foundUser.id);
       setIsCheckingRecipient(false);
       setSendStep(2);
