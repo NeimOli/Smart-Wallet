@@ -24,6 +24,7 @@ const SignupScreen = ({ navigation }) => {
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [showOtpInput, setShowOtpInput] = useState(false);
@@ -54,6 +55,36 @@ const SignupScreen = ({ navigation }) => {
     );
   };
 
+  // Phone/OTP Authentication Functions
+  const handleResendOtp = async () => {
+    setLoading(true);
+    try {
+      const fullPhoneNumber = countryCode + phoneNumber.trim();
+      const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
+      const otpData = {
+        phoneNumber: fullPhoneNumber,
+        otp: generatedOtp,
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000), // 5 min expiry
+        attempts: 0,
+        deleted: false
+      };
+      await addDoc(collection(db, 'otps'), otpData);
+      setOtpSent(true);
+      setShowOtpInput(true);
+      setLoading(false);
+      Alert.alert(
+        'New OTP Generated (Testing Mode)',
+        `Your new OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      console.error('SignupScreen: Error resending OTP:', error);
+      Alert.alert('Error', 'Failed to resend OTP. Please try again.');
+      setLoading(false);
+    }
+  };
+
   const handleSignup = async () => {
     // Terms and conditions validation
     if (!acceptedTerms) {
@@ -66,14 +97,21 @@ const SignupScreen = ({ navigation }) => {
 
   const handlePhoneSignup = async () => {
     // Validation for phone signup
-    if (!firstName || !lastName || !phoneNumber) {
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !phoneNumber.trim()) {
       Alert.alert('Error', 'Please fill in all required fields');
+      return;
+    }
+
+    // Email validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      Alert.alert('Error', 'Please enter a valid email address');
       return;
     }
 
     // Phone number validation
     const nepalPhoneRegex = /^[9][6-9]\d{8}$/;
-    if (!nepalPhoneRegex.test(phoneNumber)) {
+    if (!nepalPhoneRegex.test(phoneNumber.trim())) {
       Alert.alert('Error', 'Please enter a valid Nepal phone number (e.g., 98XXXXXXXX)');
       return;
     }
@@ -82,7 +120,8 @@ const SignupScreen = ({ navigation }) => {
       // Send OTP
       setLoading(true);
       try {
-        const fullPhoneNumber = countryCode + phoneNumber;
+        const fullPhoneNumber = countryCode + phoneNumber.trim();
+        const cleanEmail = email.trim().toLowerCase();
         console.log('SignupScreen: Sending OTP to:', fullPhoneNumber);
         
         // Check if phone number already exists
@@ -94,6 +133,18 @@ const SignupScreen = ({ navigation }) => {
         
         if (!userSnapshot.empty) {
           Alert.alert('Account Exists', 'An account with this phone number already exists. Please login instead.');
+          setLoading(false);
+          return;
+        }
+
+        // Check if email already exists
+        const emailQuery = query(
+          collection(db, 'users'),
+          where('email', '==', cleanEmail)
+        );
+        const emailSnapshot = await getDocs(emailQuery);
+        if (!emailSnapshot.empty) {
+          Alert.alert('Account Exists', 'An account with this email address already exists. Please login instead.');
           setLoading(false);
           return;
         }
@@ -113,14 +164,16 @@ const SignupScreen = ({ navigation }) => {
         
         console.log('SignupScreen: Generated OTP:', generatedOtp);
         
+        // Reveal OTP input immediately
+        setOtpSent(true);
+        setShowOtpInput(true);
+        setLoading(false);
+
         Alert.alert(
           'OTP Generated (Testing Mode)',
           `Your OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
           [
             { text: 'OK', onPress: () => {
-              setOtpSent(true);
-              setShowOtpInput(true);
-              setLoading(false);
               setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
             }}
           ]
@@ -132,22 +185,23 @@ const SignupScreen = ({ navigation }) => {
       }
     } else {
       // Verify OTP and create account
-      if (!otp || otp.length < 4) {
+      const cleanOtp = otp.trim();
+      if (!cleanOtp || cleanOtp.length < 4) {
         Alert.alert('Error', 'Please enter a valid 4-digit OTP');
         return;
       }
 
       setLoading(true);
       try {
-        console.log('SignupScreen: Verifying OTP:', otp);
+        console.log('SignupScreen: Verifying OTP:', cleanOtp);
         
-        const fullPhoneNumber = countryCode + phoneNumber;
+        const fullPhoneNumber = countryCode + phoneNumber.trim();
         
         // Query OTP from Firestore
         const otpQuery = query(
           collection(db, 'otps'),
           where('phoneNumber', '==', fullPhoneNumber),
-          where('otp', '==', otp),
+          where('otp', '==', cleanOtp),
           where('deleted', '==', false)
         );
         const otpSnapshot = await getDocs(otpQuery);
@@ -197,7 +251,7 @@ const SignupScreen = ({ navigation }) => {
           firstName: firstName.trim(),
           middleName: middleName.trim(),
           lastName: lastName.trim(),
-          email: `${fullPhoneNumber}@smartwallet.app`,
+          email: email.trim().toLowerCase(),
           phoneNumber: fullPhoneNumber,
           createdAt: new Date(),
           isPhoneSignup: true
@@ -285,23 +339,42 @@ const SignupScreen = ({ navigation }) => {
               />
             </View>
 
-            {/* Phone/OTP Fields */}
-            {!showOtpInput ? (
-              <View style={styles.inputContainer}>
-                <View style={styles.phoneInputContainer}>
-                  <Text style={styles.countryCode}>{countryCode}</Text>
-                  <TextInput
-                    style={styles.phoneInput}
-                    placeholder="98XXXXXXXX"
-                    placeholderTextColor="rgba(255,255,255,0.7)"
-                    value={phoneNumber}
-                    onChangeText={setPhoneNumber}
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                  />
-                </View>
+            <View style={styles.inputContainer}>
+              <Ionicons name="mail" size={20} color="#fff" style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="Email Address"
+                placeholderTextColor="rgba(255,255,255,0.7)"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+
+            {/* Phone Number Field */}
+            <View style={styles.inputContainer}>
+              <View style={styles.phoneInputContainer}>
+                <Text style={styles.countryCode}>{countryCode}</Text>
+                <TextInput
+                  style={styles.phoneInput}
+                  placeholder="98XXXXXXXX"
+                  placeholderTextColor="rgba(255,255,255,0.7)"
+                  value={phoneNumber}
+                  onChangeText={(val) => {
+                    setPhoneNumber(val);
+                    if (showOtpInput) setShowOtpInput(false);
+                  }}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  editable={!loading}
+                />
               </View>
-            ) : (
+            </View>
+
+            {/* OTP Input Field */}
+            {showOtpInput && (
               <>
                 <View style={styles.inputContainer}>
                   <Ionicons name="key" size={20} color="#fff" style={styles.inputIcon} />
@@ -313,19 +386,12 @@ const SignupScreen = ({ navigation }) => {
                     onChangeText={setOtp}
                     keyboardType="number-pad"
                     maxLength={4}
+                    autoFocus
                   />
                 </View>
                 <View style={styles.resendOtpContainer}>
                   <Text style={styles.resendOtpText}>Didn't receive code? </Text>
-                  <TouchableOpacity onPress={() => {
-                    // Generate and show new OTP
-                    const fullPhoneNumber = countryCode + phoneNumber;
-                    const generatedOtp = Math.floor(1000 + Math.random() * 9000).toString();
-                    Alert.alert(
-                      'New OTP Generated (Testing Mode)',
-                      `Your new OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`
-                    );
-                  }} disabled={loading}>
+                  <TouchableOpacity onPress={handleResendOtp} disabled={loading}>
                     <Text style={styles.resendOtpLink}>Resend OTP</Text>
                   </TouchableOpacity>
                 </View>

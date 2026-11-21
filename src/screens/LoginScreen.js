@@ -87,18 +87,15 @@ const LoginScreen = ({ navigation }) => {
       
       console.log('LoginScreen: Generated OTP:', generatedOtp);
       
-      // In production, you would send this OTP via SMS using a service like Twilio
-      // For now, we'll show it in an alert for testing
+      // Reveal OTP input immediately
+      setOtpSent(true);
+      setShowOtpInput(true);
+      setLoading(false);
+
       Alert.alert(
         'OTP Generated (Testing Mode)',
         `Your OTP is: ${generatedOtp}\n\nIn production, this would be sent via SMS to ${fullPhoneNumber}`,
-        [
-          { text: 'OK', onPress: () => {
-            setOtpSent(true);
-            setShowOtpInput(true);
-            setLoading(false);
-          }}
-        ]
+        [{ text: 'OK' }]
       );
       
     } catch (error) {
@@ -109,22 +106,23 @@ const LoginScreen = ({ navigation }) => {
   };
 
   const handleVerifyOtp = async () => {
-    if (!otp || otp.length < 4) {
+    const cleanOtp = otp.trim();
+    if (!cleanOtp || cleanOtp.length < 4) {
       Alert.alert('Error', 'Please enter a valid 4-digit OTP');
       return;
     }
 
     setLoading(true);
     try {
-      console.log('LoginScreen: Verifying OTP:', otp);
+      console.log('LoginScreen: Verifying OTP:', cleanOtp);
       
-      const fullPhoneNumber = countryCode + phoneNumber;
+      const fullPhoneNumber = countryCode + phoneNumber.trim();
       
       // Query OTP from Firestore
       const otpQuery = query(
         collection(db, 'otps'),
         where('phoneNumber', '==', fullPhoneNumber),
-        where('otp', '==', otp),
+        where('otp', '==', cleanOtp),
         where('deleted', '==', false)
       );
       const otpSnapshot = await getDocs(otpQuery);
@@ -139,7 +137,9 @@ const LoginScreen = ({ navigation }) => {
       const otpDoc = otpSnapshot.docs[0];
       const otpData = otpDoc.data();
       const now = new Date();
-      const expiresAt = new Date(otpData.expiresAt);
+      const expiresAt = otpData.expiresAt?.toDate
+        ? otpData.expiresAt.toDate()
+        : new Date(otpData.expiresAt);
       
       if (now > expiresAt) {
         Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
@@ -183,6 +183,7 @@ const LoginScreen = ({ navigation }) => {
 
       // Save user session & biometric information locally for instant Face ID login
       try {
+        await AsyncStorage.setItem('hasSeenOnboarding', 'true');
         await AsyncStorage.setItem('lastLoggedInPhone', fullPhoneNumber);
         await AsyncStorage.setItem('biometricUserPhone', fullPhoneNumber);
         await AsyncStorage.setItem('biometricUserData', JSON.stringify(userData));

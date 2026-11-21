@@ -10,6 +10,7 @@ import {
   useFonts as usePoppins,
 } from '@expo-google-fonts/poppins';
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as Notifications from 'expo-notifications';
 import { signOut } from 'firebase/auth';
 import {
   addDoc,
@@ -17,6 +18,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   setDoc,
   updateDoc,
@@ -79,12 +81,14 @@ const DashboardScreen = ({ navigation, route }) => {
   const [recipientPhone, setRecipientPhone] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [recipientUserId, setRecipientUserId] = useState(null);
+  const [recipientPushToken, setRecipientPushToken] = useState(null);
   const [isCheckingRecipient, setIsCheckingRecipient] = useState(false);
   const [sendStep, setSendStep] = useState(1); // 1: Phone, 2: Amount, 3: Purpose, 4: Confirm, 5: PIN Verification
   const [amountDisplay, setAmountDisplay] = useState('0'); // For dial pad display
   const [sendPurpose, setSendPurpose] = useState(''); // Purpose field
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
   const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
+  const [showBalance, setShowBalance] = useState(true);
 
   // Spending alert states
   const [lastAlertDate, setLastAlertDate] = useState(null);
@@ -428,15 +432,138 @@ const DashboardScreen = ({ navigation, route }) => {
     // Update greeting based on current time
     setGreeting(getTimeBasedGreeting());
 
+    // Load show balance preference
+    (async () => {
+      try {
+        const stored = await AsyncStorage.getItem('showBalancePreference');
+        if (stored !== null) setShowBalance(stored === 'true');
+      } catch (e) {}
+    })();
+
     // Check biometric support
     checkBiometricSupport();
   }, []);
+
+  const toggleShowBalance = async () => {
+    const next = !showBalance;
+    setShowBalance(next);
+    try {
+      await AsyncStorage.setItem('showBalancePreference', next.toString());
+    } catch (e) {}
+  };
 
   useEffect(() => {
     if (userProfile) {
       loadBiometricSettings();
     }
   }, [userProfile]);
+
+  // Register device push token in user's profile for remote alerts
+  const registerUserPushToken = async (userId, userPhone) => {
+    try {
+      if (Platform.OS === 'web') return;
+      const { status } = await Notifications.getPermissionsAsync();
+      let perm = status;
+      if (perm !== 'granted') {
+        const req = await Notifications.requestPermissionsAsync();
+        perm = req.status;
+      }
+      if (perm === 'granted') {
+        const tokenRes = await Notifications.getExpoPushTokenAsync().catch(() => null);
+        if (tokenRes?.data) {
+          const pushToken = tokenRes.data;
+          console.log('DashboardScreen: Registered Expo push token:', pushToken);
+          const usersRef = collection(db, 'users');
+          const q = userId
+            ? query(usersRef, where('uid', '==', userId))
+            : query(usersRef, where('phoneNumber', '==', userPhone));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            await updateDoc(doc(db, 'users', snap.docs[0].id), {
+              pushToken: pushToken,
+              lastTokenUpdate: new Date().toISOString()
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.log('DashboardScreen: Push token registration notice:', err?.message);
+    }
+  };
+
+  // Real-time listener for incoming transactions & push notification on receiver device
+  useEffect(() => {
+    let resolvedId = getEffectiveUserId();
+    const phone = getEffectivePhoneNumber();
+
+    if (!resolvedId && !phone) return;
+
+    let unsubscribe = () => {};
+    let isInitialMount = true;
+
+    const setupRealtimeTransactions = async () => {
+      let activeUserId = resolvedId;
+      if (!activeUserId && phone) {
+        try {
+          const uSnap = await getDocs(query(collection(db, 'users'), where('phoneNumber', '==', phone)));
+          if (!uSnap.empty) {
+            activeUserId = uSnap.docs[0].data()?.uid || uSnap.docs[0].id;
+          }
+        } catch (e) {}
+      }
+
+      if (!activeUserId) return;
+
+      registerUserPushToken(activeUserId, phone);
+
+      const q = query(
+        collection(db, 'transactions'),
+        where('userId', '==', activeUserId)
+      );
+
+      unsubscribe = onSnapshot(q, (snapshot) => {
+        const list = [];
+        snapshot.forEach(docSnap => {
+          list.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        list.sort((a, b) => new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0));
+        setExpenses(list);
+
+        // Notify receiver for newly added incoming transfers in real time
+        if (!isInitialMount) {
+          snapshot.docChanges().forEach(async (change) => {
+            if (change.type === 'added') {
+              const data = change.doc.data();
+              if (data.type === 'income') {
+                const amount = parseFloat(data.amount || 0);
+                const sender = data.senderName || 'SmartWallet User';
+
+                // Play sound and display device notification
+                await notificationService.showNotification(
+                  '💰 Money Received!',
+                  `You received Rs.${amount.toFixed(2)} from ${sender}`,
+                  { data: { type: 'transaction', transactionType: 'credit', amount } }
+                );
+
+                Alert.alert(
+                  '💰 Money Received!',
+                  `You have received Rs.${amount.toFixed(2)} from ${sender}! Your wallet balance has been updated.`,
+                  [{ text: 'Great!' }]
+                );
+              }
+            }
+          });
+        }
+        isInitialMount = false;
+      }, (err) => {
+        console.warn('Real-time transactions listener notice:', err?.message);
+      });
+    };
+
+    setupRealtimeTransactions();
+
+    return () => unsubscribe();
+  }, [userProfile?.uid, phoneNumber]);
 
   const loadTransactionPin = async () => {
     try {
@@ -1264,6 +1391,7 @@ const DashboardScreen = ({ navigation, route }) => {
       setRecipientName(formattedDisplayName);
       setSendRecipient(formattedDisplayName);
       setRecipientUserId(foundUser.uid || foundUser.id);
+      setRecipientPushToken(foundUser.pushToken || null);
       setIsCheckingRecipient(false);
       setSendStep(2);
     } catch (err) {
@@ -1532,6 +1660,7 @@ const DashboardScreen = ({ navigation, route }) => {
     setRecipientPhone('');
     setRecipientName('');
     setRecipientUserId(null);
+    setRecipientPushToken(null);
     setIsCheckingRecipient(false);
     setAmountDisplay('0');
     setSendPurpose('');
@@ -1727,6 +1856,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
       // 2. Resolve recipient user ID
       let finalRecipientUserId = recipientUserId;
+      let targetPushToken = recipientPushToken;
       if (!finalRecipientUserId && recipientPhone) {
         try {
           const cleanInputPhone = recipientPhone.trim().replace('+977', '');
@@ -1738,6 +1868,9 @@ const DashboardScreen = ({ navigation, route }) => {
             if (!snap.empty) {
               const uData = snap.docs[0].data();
               finalRecipientUserId = uData.uid || snap.docs[0].id;
+              if (uData.pushToken) {
+                targetPushToken = uData.pushToken;
+              }
               break;
             }
           }
@@ -1772,6 +1905,30 @@ const DashboardScreen = ({ navigation, route }) => {
 
           await addDoc(collection(db, 'transactions'), recipientTx);
           console.log('DashboardScreen: Successfully credited recipient account:', finalRecipientUserId);
+
+          // Remote push notification to recipient's device via Expo Push API
+          if (targetPushToken && typeof targetPushToken === 'string' && targetPushToken.startsWith('ExponentPushToken')) {
+            try {
+              await fetch('https://exp.host/--/api/v2/push/send', {
+                method: 'POST',
+                headers: {
+                  'Accept': 'application/json',
+                  'Accept-Encoding': 'gzip, deflate',
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  to: targetPushToken,
+                  sound: 'default',
+                  title: '💰 Money Received!',
+                  body: `You received Rs.${numAmount.toFixed(2)} from ${senderNameDisplay}`,
+                  data: { type: 'transaction', transactionType: 'credit', amount: numAmount }
+                })
+              });
+              console.log('DashboardScreen: Push notification sent to recipient device');
+            } catch (pushErr) {
+              console.warn('DashboardScreen: Error sending remote push notification:', pushErr);
+            }
+          }
         } catch (creditErr) {
           console.error('DashboardScreen: Error crediting recipient in transactions:', creditErr);
         }
@@ -2062,20 +2219,40 @@ const DashboardScreen = ({ navigation, route }) => {
         {/* BALANCE CARD */}
         <View style={styles.balanceCard}>
           <View style={styles.balanceHeader}>
-            <Text style={styles.balanceLabel}>{t('totalBalance')}</Text>
+            <View style={styles.balanceTitleRow}>
+              <Text style={styles.balanceLabel}>{t('totalBalance')}</Text>
+              <TouchableOpacity
+                style={styles.eyeButton}
+                onPress={toggleShowBalance}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons
+                  name={showBalance ? "eye-outline" : "eye-off-outline"}
+                  size={20}
+                  color={isDark ? '#A0AABF' : '#667eea'}
+                />
+              </TouchableOpacity>
+            </View>
             <TouchableOpacity style={styles.refreshButton} onPress={loadExpenses}>
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
           </View>
-          <Text style={styles.balanceAmount}>Rs.{Math.max(0, balance).toFixed(2)}</Text>
+          <Text style={styles.balanceAmount}>
+            {showBalance ? `Rs.${Math.max(0, balance).toFixed(2)}` : 'Rs. ••••••'}
+          </Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('income')}</Text>
-              <Text style={styles.statValuePositive}>+Rs.{getTotalIncome().toFixed(2)}</Text>
+              <Text style={styles.statValuePositive}>
+                {showBalance ? `+Rs.${getTotalIncome().toFixed(2)}` : '+Rs. ••••'}
+              </Text>
             </View>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('expenses')}</Text>
-              <Text style={styles.statValueNegative}>-Rs.{totalExpenses.toFixed(2)}</Text>
+              <Text style={styles.statValueNegative}>
+                {showBalance ? `-Rs.${totalExpenses.toFixed(2)}` : '-Rs. ••••'}
+              </Text>
             </View>
           </View>
         </View>
@@ -4011,6 +4188,16 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 15,
+  },
+  balanceTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  eyeButton: {
+    marginLeft: 8,
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(102,126,234,0.08)',
   },
   balanceLabel: {
     fontSize: 16,
