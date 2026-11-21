@@ -412,7 +412,7 @@ const DashboardScreen = ({ navigation, route }) => {
         if (cachedDataStr) {
           try {
             restoredData = JSON.parse(cachedDataStr);
-          } catch (e) {}
+          } catch (e) { }
         }
 
         if (cachedPhone || restoredData) {
@@ -463,7 +463,7 @@ const DashboardScreen = ({ navigation, route }) => {
       try {
         const stored = await AsyncStorage.getItem('showBalancePreference');
         if (stored !== null) setShowBalance(stored === 'true');
-      } catch (e) {}
+      } catch (e) { }
     })();
 
     // Check biometric support
@@ -494,7 +494,7 @@ const DashboardScreen = ({ navigation, route }) => {
     setShowBalance(next);
     try {
       await AsyncStorage.setItem('showBalancePreference', next.toString());
-    } catch (e) {}
+    } catch (e) { }
   };
 
   useEffect(() => {
@@ -543,7 +543,7 @@ const DashboardScreen = ({ navigation, route }) => {
 
     if (!resolvedId && !phone) return;
 
-    let unsubscribe = () => {};
+    let unsubscribe = () => { };
     let isInitialMount = true;
 
     const setupRealtimeTransactions = async () => {
@@ -554,7 +554,7 @@ const DashboardScreen = ({ navigation, route }) => {
           if (!uSnap.empty) {
             activeUserId = uSnap.docs[0].data()?.uid || uSnap.docs[0].id;
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (!activeUserId) return;
@@ -664,7 +664,7 @@ const DashboardScreen = ({ navigation, route }) => {
         setUser(userData);
         try {
           await AsyncStorage.setItem('biometricUserData', JSON.stringify(userData));
-        } catch (e) {}
+        } catch (e) { }
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
@@ -708,7 +708,7 @@ const DashboardScreen = ({ navigation, route }) => {
         try {
           await AsyncStorage.setItem('biometricUserData', JSON.stringify(foundUserData));
           await AsyncStorage.setItem('lastLoggedInPhone', foundUserData.phoneNumber || rawPhone);
-        } catch (e) {}
+        } catch (e) { }
         console.log('DashboardScreen: User profile loaded successfully:', foundUserData.firstName);
       } else {
         console.log('DashboardScreen: User doc not found in Firestore for phone:', rawPhone);
@@ -723,7 +723,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 setUser(cached);
               }
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       }
     } catch (error) {
@@ -1008,7 +1008,7 @@ const DashboardScreen = ({ navigation, route }) => {
       setUserProfile(updatedProfile);
       try {
         await AsyncStorage.setItem('biometricUserData', JSON.stringify(updatedProfile));
-      } catch (e) {}
+      } catch (e) { }
 
       setIsEditingEmail(false);
       Alert.alert('Success', 'Your email address has been updated successfully!');
