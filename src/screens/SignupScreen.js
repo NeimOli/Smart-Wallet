@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import { addDoc, collection, doc, query, setDoc, where } from 'firebase/firestore';
-import { useState } from 'react';
+import { addDoc, collection, doc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { useRef, useState } from 'react';
 import {
     Alert,
     Dimensions,
@@ -32,6 +33,7 @@ const SignupScreen = ({ navigation }) => {
   // Common states
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
+  const scrollRef = useRef(null);
 
   const showTermsAndConditions = () => {
     Alert.alert(
@@ -119,6 +121,7 @@ const SignupScreen = ({ navigation }) => {
               setOtpSent(true);
               setShowOtpInput(true);
               setLoading(false);
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
             }}
           ]
         );
@@ -159,7 +162,10 @@ const SignupScreen = ({ navigation }) => {
         const otpDoc = otpSnapshot.docs[0];
         const otpData = otpDoc.data();
         const now = new Date();
-        const expiresAt = new Date(otpData.expiresAt);
+        // Firestore Timestamp has .toDate(); plain JS Date stored as object falls back to new Date()
+        const expiresAt = otpData.expiresAt?.toDate
+          ? otpData.expiresAt.toDate()
+          : new Date(otpData.expiresAt);
         
         if (now > expiresAt) {
           Alert.alert('OTP Expired', 'The OTP has expired. Please request a new one.');
@@ -199,6 +205,12 @@ const SignupScreen = ({ navigation }) => {
         
         await addDoc(collection(db, 'users'), newUserDoc);
 
+        // Save session so user stays logged in & hasSeenOnboarding prevents GetStarted on next open
+        await AsyncStorage.setItem('hasSeenOnboarding', 'true');
+        await AsyncStorage.setItem('lastLoggedInPhone', fullPhoneNumber);
+        await AsyncStorage.setItem('biometricUserPhone', fullPhoneNumber);
+        await AsyncStorage.setItem('biometricUserData', JSON.stringify(newUserDoc));
+
         Alert.alert(
           'Success', 
           'Account created successfully!',
@@ -225,7 +237,7 @@ const SignupScreen = ({ navigation }) => {
   return (
     <LinearGradient colors={['#667eea', '#764ba2']} style={styles.gradient}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
-        <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContainer}>
           <View style={styles.logoContainer}>
             <Ionicons name="wallet" size={80} color="#fff" />
             <Text style={styles.title}>Smart Wallet</Text>

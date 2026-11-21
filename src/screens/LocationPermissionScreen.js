@@ -119,7 +119,7 @@ const LocationPermissionScreen = ({ navigation }) => {
             'Location Access Granted!',
             'Smart Wallet can now provide location-based features and nearby payment options.',
             [
-              { text: 'Continue', onPress: () => navigation.replace('Login') }
+              { text: 'Continue', onPress: () => navigation.replace('Signup') }
             ]
           );
         }, 1000);
@@ -131,7 +131,7 @@ const LocationPermissionScreen = ({ navigation }) => {
         'Error',
         'Failed to request location permission. You can still use all other features.',
         [
-          { text: 'Continue', onPress: () => navigation.replace('Login') }
+          { text: 'Continue', onPress: () => navigation.replace('Signup') }
         ]
       );
     } finally {
@@ -142,7 +142,7 @@ const LocationPermissionScreen = ({ navigation }) => {
   const skipPermission = async () => {
     // Mark onboarding as complete even when skipped
     await markOnboardingComplete();
-    navigation.replace('Login');
+    navigation.replace('Signup');
   };
 
   const openDeviceSettings = () => {

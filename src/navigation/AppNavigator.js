@@ -34,30 +34,66 @@ const AppNavigator = () => {
 
   console.log('AppNavigator: Initial state - isFirstTime:', isFirstTime, 'initialRoute:', initialRoute);
   
-  // Check if it's first time opening the app
+  // Check first-time device state and auth
   useEffect(() => {
-    const checkFirstTime = async () => {
+    let isMounted = true;
+
+    const determineInitialRoute = async () => {
       try {
-        const hasSeenOnboarding = await AsyncStorage.getItem('hasSeenOnboarding');
-        console.log('Checking onboarding status:', hasSeenOnboarding);
-        if (hasSeenOnboarding === 'true') {
-          console.log('User has seen onboarding, going to Login');
-          setIsFirstTime(false);
-          setInitialRoute('Login');
+        // 1. Check local device storage
+        const [hasSeenOnboarding, cachedPhone] = await Promise.all([
+          AsyncStorage.getItem('hasSeenOnboarding'),
+          AsyncStorage.getItem('lastLoggedInPhone')
+        ]);
+
+        console.log('AppNavigator: hasSeenOnboarding:', hasSeenOnboarding, 'cachedPhone:', cachedPhone);
+
+        // 2. If new device (hasSeenOnboarding is not true), ALWAYS start at GetStarted
+        if (hasSeenOnboarding !== 'true') {
+          console.log('AppNavigator: New device detected -> Starting at GetStarted');
+          if (isMounted) {
+            setIsFirstTime(true);
+            setInitialRoute('GetStarted');
+            setOnboardingChecked(true);
+            setLoading(false);
+          }
+          return;
+        }
+
+        // 3. Returning device: check if user is already authenticated
+        if (auth?.currentUser || cachedPhone) {
+          console.log('AppNavigator: Returning logged-in user -> Dashboard');
+          if (isMounted) {
+            setIsFirstTime(false);
+            setInitialRoute('Dashboard');
+            setOnboardingChecked(true);
+            setLoading(false);
+          }
         } else {
-          console.log('First time user, showing Get Started');
+          console.log('AppNavigator: Returning device without active session -> Login');
+          if (isMounted) {
+            setIsFirstTime(false);
+            setInitialRoute('Login');
+            setOnboardingChecked(true);
+            setLoading(false);
+          }
+        }
+      } catch (error) {
+        console.error('AppNavigator: Error determining initial route:', error);
+        if (isMounted) {
           setIsFirstTime(true);
           setInitialRoute('GetStarted');
+          setOnboardingChecked(true);
+          setLoading(false);
         }
-        setOnboardingChecked(true);
-      } catch (error) {
-        console.error('Error checking first time status:', error);
-        setIsFirstTime(true);
-        setInitialRoute('GetStarted');
-        setOnboardingChecked(true);
       }
     };
-    checkFirstTime();
+
+    determineInitialRoute();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Debug functions for development
@@ -97,74 +133,28 @@ const AppNavigator = () => {
     }
   }, []);
 
-  // Check authentication state and navigate accordingly
+  // Check authentication state listener
   useEffect(() => {
-    console.log('AppNavigator: Setting up auth state listener');
+    if (!auth) return;
 
-    // Test if auth is available
-    if (!auth) {
-      console.error('AppNavigator: Auth is not available! Firebase may have failed to initialize.');
-      console.error('AppNavigator: Please check Firebase configuration and internet connection.');
-      setLoading(false);
-      // Set default route to GetStarted if auth is not available
-      setInitialRoute('GetStarted');
-      return;
-    }
+    const unsubscribe = auth.onAuthStateChanged(firebaseUser => {
+      setUser(firebaseUser);
 
-    console.log('AppNavigator: Auth is available, setting up listener');
+      // Only redirect if onboarding has already been checked
+      if (!onboardingChecked) return;
 
-    const unsubscribe = auth.onAuthStateChanged(user => {
-      console.log('AppNavigator: Auth state changed:', user ? 'User logged in' : 'User logged out');
-      console.log('AppNavigator: User object:', user);
-      console.log('AppNavigator: isFirstTime:', isFirstTime, 'onboardingChecked:', onboardingChecked);
-      setUser(user);
-
-      // Update initial route based on auth state and onboarding status
-      if (user) {
-        console.log('AppNavigator: User logged in, navigating to Dashboard');
-        setInitialRoute('Dashboard');
-
-        // Navigate immediately if user is logged in
+      if (firebaseUser) {
         if (navigationRef.current) {
           navigationRef.current.resetRoot({
             index: 0,
             routes: [{ name: 'Dashboard' }],
           });
         }
-      } else {
-        console.log('AppNavigator: User logged out, checking onboarding status...');
-
-        // For logged out users, check if they've seen onboarding
-        if (onboardingChecked) {
-          console.log('AppNavigator: Returning user has seen onboarding, going to Login');
-          setInitialRoute('Login');
-
-          // Navigate to Login if user is logged out
-          if (navigationRef.current) {
-            navigationRef.current.resetRoot({
-              index: 0,
-              routes: [{ name: 'Login' }],
-            });
-          }
-        } else {
-          console.log('AppNavigator: First-time user or onboarding not checked, defaulting to GetStarted');
-          setInitialRoute('GetStarted');
-
-          // Navigate to GetStarted if first time user
-          if (navigationRef.current) {
-            navigationRef.current.resetRoot({
-              index: 0,
-              routes: [{ name: 'GetStarted' }],
-            });
-          }
-        }
       }
-
-      setLoading(false);
     });
 
     return unsubscribe;
-  }, [isFirstTime, onboardingChecked]);
+  }, [onboardingChecked]);
 
   console.log('AppNavigator: Rendering, user:', user, 'loading:', loading, 'initialRoute:', initialRoute, 'isFirstTime:', isFirstTime, 'onboardingChecked:', onboardingChecked);
 

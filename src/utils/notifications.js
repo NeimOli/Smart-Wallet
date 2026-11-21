@@ -2,6 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+// Configure notification behavior when app is in foreground
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
 class NotificationService {
   constructor() {
     this.isSupported = false;
@@ -13,28 +22,34 @@ class NotificationService {
   async init() {
     try {
       // Configure notifications for Android
-      if (Platform.OS !== 'web') {
-        await Notifications.setNotificationChannelAsync('default', {
-          name: 'default',
-          importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF231F7C',
-        });
+      if (Platform.OS === 'android') {
+        try {
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'default',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF231F7C',
+          });
 
-        await Notifications.setNotificationChannelAsync('transactions', {
-          name: 'Transactions',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF231F7C',
-        });
+          await Notifications.setNotificationChannelAsync('transactions', {
+            name: 'Transactions',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF231F7C',
+          });
 
-        await Notifications.setNotificationChannelAsync('budget', {
-          name: 'Budget Alerts',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF231F7C',
-        });
+          await Notifications.setNotificationChannelAsync('budget', {
+            name: 'Budget Alerts',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF231F7C',
+          });
+        } catch (channelErr) {
+          console.warn('Android notification channel setup skipped:', channelErr?.message);
+        }
 
+        this.isSupported = true;
+      } else if (Platform.OS === 'ios') {
         this.isSupported = true;
       } else {
         // Web fallback

@@ -883,13 +883,13 @@ const LoginScreen = ({ navigation }) => {
                 </Text>
               </TouchableOpacity>
               
-              {/* Face ID / Biometric login button */}
-              {biometricSupported && biometricEnrolled && (
+              {/* Biometric login button - ONLY visible if credentials were saved on this device AND user enabled it */}
+              {biometricSupported && biometricEnrolled && !!savedCredentials && (
                 <TouchableOpacity 
                   style={styles.biometricIconButton} 
                   onPress={handleBiometricLogin}
                   disabled={loading}
-                  accessibilityLabel="Sign in with Face ID"
+                  accessibilityLabel="Sign in with Biometrics"
                 >
                   <View style={styles.faceRecognitionFrame}>
                     {/* Top-left corner */}

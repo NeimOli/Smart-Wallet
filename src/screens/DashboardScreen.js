@@ -1823,17 +1823,19 @@ const DashboardScreen = ({ navigation, route }) => {
       setLoading(true);
       await signOut(auth);
 
-      // Clear active local session keys
-      try {
-        await AsyncStorage.multiRemove([
-          'lastLoggedInPhone',
-          'biometricUserPhone',
-          'biometricUserData',
-          'biometricEnabled',
-          'userTransactionPin'
-        ]);
-      } catch (storageErr) {
-        console.warn('DashboardScreen: Error clearing local auth keys during logout:', storageErr);
+      // Preserve biometric credentials if user enabled it in Settings
+      const isBioEnabled = await AsyncStorage.getItem('biometricEnabled');
+      if (isBioEnabled !== 'true') {
+        try {
+          await AsyncStorage.multiRemove([
+            'lastLoggedInPhone',
+            'biometricUserPhone',
+            'biometricUserData',
+            'userTransactionPin'
+          ]);
+        } catch (storageErr) {
+          console.warn('DashboardScreen: Error clearing local auth keys during logout:', storageErr);
+        }
       }
 
       navigation.reset({
