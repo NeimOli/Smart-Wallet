@@ -89,6 +89,9 @@ const DashboardScreen = ({ navigation, route }) => {
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
   const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState('');
+  const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
 
   // Spending alert states
   const [lastAlertDate, setLastAlertDate] = useState(null);
@@ -126,6 +129,7 @@ const DashboardScreen = ({ navigation, route }) => {
   // Analytics states
   const [spendingByCategory, setSpendingByCategory] = useState({});
   const [monthlyBudget, setMonthlyBudget] = useState(1000);
+  const [budgetInputText, setBudgetInputText] = useState('1000');
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
@@ -178,8 +182,9 @@ const DashboardScreen = ({ navigation, route }) => {
   };
 
   // Calculate spending analytics
-  const calculateAnalytics = (expensesData = null) => {
+  const calculateAnalytics = (expensesData = null, customBudget = null) => {
     const expensesToAnalyze = expensesData || expenses;
+    const effectiveBudget = (customBudget !== null && customBudget !== undefined) ? customBudget : monthlyBudget;
     console.log('Analytics: Calculating analytics with expenses:', expensesToAnalyze?.length || 0);
 
     if (!expensesToAnalyze || expensesToAnalyze.length === 0) {
@@ -224,7 +229,7 @@ const DashboardScreen = ({ navigation, route }) => {
       transactionCount++;
     });
 
-    const budgetUtilization = monthlyBudget > 0 ? (totalSpent / monthlyBudget) * 100 : 0;
+    const budgetUtilization = effectiveBudget > 0 ? (totalSpent / effectiveBudget) * 100 : 0;
 
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
@@ -293,11 +298,20 @@ const DashboardScreen = ({ navigation, route }) => {
   // Refresh analytics function
   const refreshAnalytics = () => {
     console.log('DashboardScreen: Refreshing analytics...');
-    const analytics = calculateAnalytics(expenses);
+    const analytics = calculateAnalytics(expenses, monthlyBudget);
     setAnalyticsData(analytics);
     setSpendingByCategory(analytics.categoryBreakdown);
     console.log('DashboardScreen: Analytics refreshed:', analytics);
   };
+
+  // Keep analytics synchronized whenever expenses or monthlyBudget changes
+  useEffect(() => {
+    if (expenses) {
+      const analytics = calculateAnalytics(expenses, monthlyBudget);
+      setAnalyticsData(analytics);
+      setSpendingByCategory(analytics.categoryBreakdown);
+    }
+  }, [expenses, monthlyBudget]);
 
   // Refresh analytics after a transaction write so the UI reflects the latest data.
   // loadExpenses() is always awaited before this, so we only need to
@@ -954,6 +968,64 @@ const DashboardScreen = ({ navigation, route }) => {
     }
   };
 
+  const handleUpdateEmail = async () => {
+    const cleanEmail = newEmailInput.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address (e.g., name@example.com).');
+      return;
+    }
+
+    if (cleanEmail === userProfile?.email?.toLowerCase()) {
+      setIsEditingEmail(false);
+      return;
+    }
+
+    setIsUpdatingEmail(true);
+    try {
+      // Check if email is already used by another account
+      const emailQ = query(collection(db, 'users'), where('email', '==', cleanEmail));
+      const emailSnap = await getDocs(emailQ);
+      if (!emailSnap.empty) {
+        Alert.alert('Email In Use', 'This email address is already associated with another account.');
+        setIsUpdatingEmail(false);
+        return;
+      }
+
+      const activeId = getEffectiveUserId();
+      const activePhone = getEffectivePhoneNumber();
+
+      // Find user document in Firestore
+      const usersRef = collection(db, 'users');
+      const userQ = activeId
+        ? query(usersRef, where('uid', '==', activeId))
+        : query(usersRef, where('phoneNumber', '==', activePhone));
+      const userSnap = await getDocs(userQ);
+
+      if (!userSnap.empty) {
+        await updateDoc(doc(db, 'users', userSnap.docs[0].id), {
+          email: cleanEmail,
+          updatedAt: new Date().toISOString()
+        });
+      }
+
+      // Update local profile state and stored session
+      const updatedProfile = { ...userProfile, email: cleanEmail };
+      setUserProfile(updatedProfile);
+      try {
+        await AsyncStorage.setItem('biometricUserData', JSON.stringify(updatedProfile));
+      } catch (e) {}
+
+      setIsEditingEmail(false);
+      Alert.alert('Success', 'Your email address has been updated successfully!');
+    } catch (err) {
+      console.error('DashboardScreen: Error updating email:', err);
+      Alert.alert('Error', 'Failed to update email. Please check your connection and try again.');
+    } finally {
+      setIsUpdatingEmail(false);
+    }
+  };
+
   const testBiometricAuthentication = async () => {
     try {
       const promptMessage = biometricType === 'faceid'
@@ -1478,7 +1550,13 @@ const DashboardScreen = ({ navigation, route }) => {
   const loadBudgetFromStorage = async () => {
     try {
       const storedBudget = await AsyncStorage.getItem('monthlyBudget');
-      if (storedBudget) setMonthlyBudget(parseFloat(storedBudget));
+      if (storedBudget) {
+        const parsed = parseFloat(storedBudget);
+        if (!isNaN(parsed)) {
+          setMonthlyBudget(parsed);
+          setBudgetInputText(parsed.toString());
+        }
+      }
 
       const storedAlerts = await AsyncStorage.getItem('budgetAlertsEnabled');
       if (storedAlerts !== null) setBudgetAlerts(storedAlerts === 'true');
@@ -2367,17 +2445,51 @@ const DashboardScreen = ({ navigation, route }) => {
 
         {/* SPENDING OVERVIEW */}
         <View style={styles.spendingSection}>
-          <Text style={styles.sectionTitle}>Spending Overview</Text>
-          <View style={styles.spendingCard}>
-            <Text style={styles.spendingLabel}>This Month</Text>
-            <Text style={styles.spendingAmount}>Rs.{totalExpenses.toFixed(2)}</Text>
-            <View style={styles.spendingBar}>
-              <View style={[styles.spendingProgress, { width: `${Math.min((totalExpenses / 5000) * 100, 100)}%` }]} />
-            </View>
-            <Text style={styles.spendingLimit}>Budget: Rs.5,000</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Spending Overview</Text>
+            <TouchableOpacity onPress={() => setShowAnalyticsModal(true)}>
+              <Text style={{ fontSize: 13, color: '#667eea', fontWeight: '600' }}>Manage Budget</Text>
+            </TouchableOpacity>
           </View>
-
-
+          <View style={styles.spendingCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={styles.spendingLabel}>This Month</Text>
+              <Text style={[
+                styles.spendingLimit,
+                {
+                  fontWeight: '600',
+                  color: (monthlyBudget > 0 && totalExpenses > monthlyBudget)
+                    ? '#EF4444'
+                    : (monthlyBudget > 0 && totalExpenses / monthlyBudget >= 0.8)
+                      ? '#F59E0B'
+                      : '#10B981'
+                }
+              ]}>
+                {monthlyBudget > 0 ? `${((totalExpenses / monthlyBudget) * 100).toFixed(0)}% used` : 'No budget set'}
+              </Text>
+            </View>
+            <Text style={styles.spendingAmount}>
+              {showBalance ? `Rs.${totalExpenses.toFixed(2)}` : 'Rs. ••••••'}
+            </Text>
+            <View style={styles.spendingBar}>
+              <View
+                style={[
+                  styles.spendingProgress,
+                  {
+                    width: `${Math.min(monthlyBudget > 0 ? (totalExpenses / monthlyBudget) * 100 : 0, 100)}%`,
+                    backgroundColor: (monthlyBudget > 0 && totalExpenses > monthlyBudget)
+                      ? '#EF4444'
+                      : (monthlyBudget > 0 && totalExpenses / monthlyBudget >= 0.8)
+                        ? '#F59E0B'
+                        : '#7C3AED'
+                  }
+                ]}
+              />
+            </View>
+            <Text style={styles.spendingLimit}>
+              Budget: Rs.{monthlyBudget.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+            </Text>
+          </View>
         </View>
 
         {/* Bottom padding so content isn't hidden behind fixed footer */}
@@ -2793,9 +2905,67 @@ const DashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.profileInfoValue}>{userProfile?.lastName || 'Not set'}</Text>
               </View>
 
-              <View style={styles.profileInfoItem}>
-                <Text style={styles.profileInfoLabel}>{t('email')}</Text>
-                <Text style={styles.profileInfoValue}>{userProfile?.email || 'Not set'}</Text>
+              <View style={[styles.profileInfoItem, isEditingEmail && { flexDirection: 'column', alignItems: 'stretch' }]}>
+                {!isEditingEmail ? (
+                  <>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Text style={styles.profileInfoLabel}>{t('email')}</Text>
+                      <TouchableOpacity
+                        style={styles.editEmailPill}
+                        onPress={() => {
+                          setNewEmailInput(userProfile?.email || '');
+                          setIsEditingEmail(true);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons name="pencil" size={11} color="#667eea" style={{ marginRight: 3 }} />
+                        <Text style={styles.editEmailPillText}>Update</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.profileInfoValue}>{userProfile?.email || 'Not set'}</Text>
+                  </>
+                ) : (
+                  <View style={{ width: '100%' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={styles.profileInfoLabel}>Update Email Address</Text>
+                      <TouchableOpacity onPress={() => setIsEditingEmail(false)} disabled={isUpdatingEmail}>
+                        <Ionicons name="close-circle-outline" size={20} color={isDark ? '#A0AABF' : '#64748B'} />
+                      </TouchableOpacity>
+                    </View>
+                    <TextInput
+                      style={styles.editEmailTextInput}
+                      value={newEmailInput}
+                      onChangeText={setNewEmailInput}
+                      placeholder="Enter new email address"
+                      placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoFocus
+                      editable={!isUpdatingEmail}
+                    />
+                    <View style={styles.editEmailButtonsRow}>
+                      <TouchableOpacity
+                        style={styles.cancelEmailButton}
+                        onPress={() => setIsEditingEmail(false)}
+                        disabled={isUpdatingEmail}
+                      >
+                        <Text style={styles.cancelEmailButtonText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.saveEmailButton}
+                        onPress={handleUpdateEmail}
+                        disabled={isUpdatingEmail}
+                      >
+                        {isUpdatingEmail ? (
+                          <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                          <Text style={styles.saveEmailButtonText}>Save</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </View>
 
               <View style={styles.profileInfoItem}>
@@ -3330,15 +3500,15 @@ const DashboardScreen = ({ navigation, route }) => {
                         style={[
                           styles.budgetFill,
                           {
-                            width: `${Math.min(analyticsData.budgetUtilization, 100)}%`,
-                            backgroundColor: analyticsData.budgetUtilization > 80 ? '#EF4444' :
-                              analyticsData.budgetUtilization > 60 ? '#F59E0B' : '#10B981'
+                            width: `${Math.min(monthlyBudget > 0 ? (totalExpenses / monthlyBudget) * 100 : 0, 100)}%`,
+                            backgroundColor: (monthlyBudget > 0 && totalExpenses > monthlyBudget) ? '#EF4444' :
+                              (monthlyBudget > 0 && (totalExpenses / monthlyBudget) > 0.8) ? '#F59E0B' : '#10B981'
                           }
                         ]}
                       />
                     </View>
                     <Text style={styles.budgetText}>
-                      {analyticsData.budgetUtilization.toFixed(1)}% of Rs.{monthlyBudget.toFixed(2)}
+                      {monthlyBudget > 0 ? `${((totalExpenses / monthlyBudget) * 100).toFixed(1)}%` : '0%'} of Rs.{monthlyBudget.toFixed(2)}
                     </Text>
                   </View>
                 </View>
@@ -3491,9 +3661,11 @@ const DashboardScreen = ({ navigation, route }) => {
                     <Text style={styles.budgetLabel}>Monthly Budget (Rs.)</Text>
                     <TextInput
                       style={styles.budgetInput}
-                      value={monthlyBudget.toString()}
+                      value={budgetInputText}
                       onChangeText={(text) => {
-                        const newBudget = parseFloat(text) || 0;
+                        setBudgetInputText(text);
+                        const clean = text.replace(/[^0-9.]/g, '');
+                        const newBudget = parseFloat(clean) || 0;
                         setMonthlyBudget(newBudget);
                         saveBudgetToStorage(newBudget);
                       }}
@@ -4820,6 +4992,60 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     fontSize: 14,
     color: colors.text,
     fontWeight: '500',
+  },
+  editEmailPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: isDark ? 'rgba(102,126,234,0.2)' : '#EEF2FF',
+  },
+  editEmailPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#667eea',
+  },
+  editEmailTextInput: {
+    borderWidth: 1,
+    borderColor: isDark ? '#374151' : '#E2E8F0',
+    backgroundColor: isDark ? '#1F2937' : '#F8FAFC',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.text,
+    marginBottom: 10,
+  },
+  editEmailButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  cancelEmailButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: isDark ? '#374151' : '#E2E8F0',
+  },
+  cancelEmailButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: isDark ? '#E5E7EB' : '#475569',
+  },
+  saveEmailButton: {
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#667eea',
+    minWidth: 70,
+    alignItems: 'center',
+  },
+  saveEmailButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
   },
   statsGrid: {
     flexDirection: 'row',
