@@ -32,6 +32,7 @@ import {
   Linking,
   Modal,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -89,6 +90,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [sendRemarks, setSendRemarks] = useState(''); // Remarks field
   const [showPurposeDropdown, setShowPurposeDropdown] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [newEmailInput, setNewEmailInput] = useState('');
   const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
@@ -370,68 +372,78 @@ const DashboardScreen = ({ navigation, route }) => {
   });
 
   useEffect(() => {
-    // Check if this is a phone/OTP login
-    if (route.params?.phoneNumber && route.params?.userData) {
-      console.log('DashboardScreen: Phone/OTP login detected', route.params.phoneNumber);
-      setIsBiometricLogin(false);
-      setUser(route.params.userData);
-      setUserProfile(prev => prev || route.params.userData);
-      setPhoneNumber(route.params.phoneNumber);
+    let unsubscribeAuth = null;
 
-      // Load user profile and expenses using phone number
-      loadUserProfileByPhone(route.params.phoneNumber);
-      loadExpenses();
+    const initScreen = async () => {
+      // 1. Check if user credentials passed via navigation params
+      if (route.params?.phoneNumber && route.params?.userData) {
+        console.log('DashboardScreen: Phone/OTP login detected', route.params.phoneNumber);
+        setIsBiometricLogin(false);
+        setUser(route.params.userData);
+        setUserProfile(route.params.userData);
+        setPhoneNumber(route.params.phoneNumber);
+        loadUserProfileByPhone(route.params.phoneNumber);
+        loadExpenses();
+        checkDeviceSync();
+      }
+      else if (route.params?.isBiometricLogin && route.params?.phoneNumber && route.params?.userData) {
+        console.log('DashboardScreen: Biometric login detected', route.params.phoneNumber);
+        setIsBiometricLogin(true);
+        setUser(route.params.userData);
+        setUserProfile(route.params.userData);
+        setPhoneNumber(route.params.phoneNumber);
+        loadUserProfileByPhone(route.params.phoneNumber);
+        loadExpenses();
+        checkDeviceSync();
+      }
+      else if (route.params?.biometricUser) {
+        console.log('DashboardScreen: Biometric login detected (old format)', route.params.biometricUser);
+        setIsBiometricLogin(true);
+        setUser(route.params.biometricUser);
+        loadUserProfile(route.params.biometricUser);
+        loadExpenses(route.params.biometricUser);
+        checkDeviceSync();
+      }
+      else {
+        // 2. On app reload/refresh: restore session from local AsyncStorage
+        const cachedPhone = (await AsyncStorage.getItem('lastLoggedInPhone')) || (await AsyncStorage.getItem('biometricUserPhone'));
+        const cachedDataStr = await AsyncStorage.getItem('biometricUserData');
+        let restoredData = null;
+        if (cachedDataStr) {
+          try {
+            restoredData = JSON.parse(cachedDataStr);
+          } catch (e) {}
+        }
 
-      // Check device synchronization
-      checkDeviceSync();
-    }
-    // Check if this is a biometric login
-    else if (route.params?.isBiometricLogin && route.params?.phoneNumber && route.params?.userData) {
-      console.log('DashboardScreen: Biometric login detected', route.params.phoneNumber);
-      setIsBiometricLogin(true);
-      setUser(route.params.userData);
-      setUserProfile(prev => prev || route.params.userData);
-      setPhoneNumber(route.params.phoneNumber);
-
-      // Load user profile and expenses using phone number
-      loadUserProfileByPhone(route.params.phoneNumber);
-      loadExpenses();
-
-      // Check device synchronization
-      checkDeviceSync();
-    }
-    // Check if this is a biometric login (old format)
-    else if (route.params?.biometricUser) {
-      console.log('DashboardScreen: Biometric login detected (old format)', route.params.biometricUser);
-      setIsBiometricLogin(true);
-      setUser(route.params.biometricUser);
-
-      // Load user profile using biometric user data
-      loadUserProfile(route.params.biometricUser);
-      loadExpenses(route.params.biometricUser);
-
-      // Check device synchronization for biometric login
-      checkDeviceSync();
-    } else {
-      // Check Firebase authentication state
-      const unsubscribe = auth.onAuthStateChanged((user) => {
-        console.log('DashboardScreen: Auth state changed:', user);
-        if (user) {
-          console.log('DashboardScreen: User authenticated:', user.email);
-          setUser(user);
-          loadUserProfile();
-          loadExpenses();
+        if (cachedPhone || restoredData) {
+          console.log('DashboardScreen: Restored user session from local storage:', cachedPhone);
+          if (restoredData) {
+            setUser(restoredData);
+            setUserProfile(restoredData);
+          }
+          if (cachedPhone) {
+            setPhoneNumber(cachedPhone);
+            await loadUserProfileByPhone(cachedPhone);
+          }
+          await loadExpenses();
           checkDeviceSync();
         } else {
-          console.log('DashboardScreen: User not authenticated');
-          setUser(null);
-          setUserProfile(null);
+          // 3. Fallback to Firebase auth if any
+          unsubscribeAuth = auth?.onAuthStateChanged((user) => {
+            if (user) {
+              setUser(user);
+              loadUserProfile();
+              loadExpenses();
+              checkDeviceSync();
+            } else {
+              console.log('DashboardScreen: No saved session found');
+            }
+          });
         }
-      });
+      }
+    };
 
-      // Cleanup subscription on unmount
-      return () => unsubscribe();
-    }
+    initScreen();
 
     // Load last spending alert date
     loadLastAlertDate();
@@ -456,7 +468,26 @@ const DashboardScreen = ({ navigation, route }) => {
 
     // Check biometric support
     checkBiometricSupport();
+
+    return () => {
+      if (unsubscribeAuth) unsubscribeAuth();
+    };
   }, []);
+
+  const handleRefresh = async () => {
+    try {
+      setRefreshing(true);
+      const phone = getEffectivePhoneNumber() || (await AsyncStorage.getItem('lastLoggedInPhone')) || (await AsyncStorage.getItem('biometricUserPhone'));
+      if (phone) {
+        await loadUserProfileByPhone(phone);
+      }
+      await loadExpenses();
+    } catch (e) {
+      console.warn('DashboardScreen: Refresh error:', e);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const toggleShowBalance = async () => {
     const next = !showBalance;
@@ -603,23 +634,11 @@ const DashboardScreen = ({ navigation, route }) => {
 
   const loadUserProfile = async (biometricUser = null) => {
     try {
-      // Use biometric user data if available, otherwise use Firebase auth
-      const userEmail = biometricUser?.email || auth?.currentUser?.email;
-      const userId = biometricUser?.uid || auth?.currentUser?.uid;
+      const userEmail = biometricUser?.email || auth?.currentUser?.email || userProfile?.email;
+      const userId = biometricUser?.uid || auth?.currentUser?.uid || userProfile?.uid;
 
       if (!userEmail) {
         console.log('DashboardScreen: No user email available for profile loading');
-        // Create a default profile if no email is available
-        const defaultProfile = {
-          firstName: biometricUser?.displayName?.split(' ')[0] || 'User',
-          lastName: biometricUser?.displayName?.split(' ')[1] || '',
-          email: biometricUser?.email || 'user@example.com',
-          phoneNumber: biometricUser?.phoneNumber || '',
-          createdAt: new Date().toISOString(),
-          uid: userId || 'default-uid'
-        };
-        setUserProfile(defaultProfile);
-        setUser(biometricUser || auth?.currentUser);
         return;
       }
 
@@ -630,110 +649,85 @@ const DashboardScreen = ({ navigation, route }) => {
       const userSnapshot = await getDocs(usersQuery);
 
       if (!userSnapshot.empty) {
-        const userData = userSnapshot.docs[0].data();
-        const userDoc = userSnapshot.docs[0];
+        const uDoc = userSnapshot.docs[0];
+        const userData = uDoc.data();
+        userData.uid = userData.uid || uDoc.id;
 
-        console.log('DashboardScreen: Raw user data:', userData);
-
-        // Handle Firebase Timestamp for createdAt
-        if (userData.createdAt) {
-          if (typeof userData.createdAt.toDate === 'function') {
-            userData.createdAt = userData.createdAt.toDate().toISOString();
-          } else {
-            const existingDate = new Date(userData.createdAt);
-            if (isNaN(existingDate.getTime())) {
-              userData.createdAt = new Date().toISOString();
-            } else {
-              userData.createdAt = existingDate.toISOString();
-            }
-          }
-        } else {
-          userData.createdAt = new Date().toISOString();
+        if (userData.createdAt?.toDate) {
+          userData.createdAt = userData.createdAt.toDate().toISOString();
+        } else if (userData.createdAt) {
+          const d = new Date(userData.createdAt);
+          userData.createdAt = isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
         }
 
         setUserProfile(userData);
-        setUser(biometricUser || auth?.currentUser);
-      } else {
-        console.log('DashboardScreen: User document not found. Setting default profile.');
-        const defaultProfile = {
-          firstName: biometricUser?.displayName?.split(' ')[0] || auth?.currentUser?.displayName?.split(' ')[0] || 'User',
-          lastName: biometricUser?.displayName?.split(' ')[1] || auth?.currentUser?.displayName?.split(' ')[1] || '',
-          email: userEmail,
-          phoneNumber: biometricUser?.phoneNumber || auth?.currentUser?.phoneNumber || '',
-          createdAt: new Date().toISOString(),
-          uid: userId
-        };
-        setUserProfile(defaultProfile);
-        setUser(biometricUser || auth?.currentUser);
+        setUser(userData);
+        try {
+          await AsyncStorage.setItem('biometricUserData', JSON.stringify(userData));
+        } catch (e) {}
       }
     } catch (error) {
       console.error('Error loading user profile:', error);
     }
   };
 
-  const loadUserProfileByPhone = async (phoneNumber) => {
+  const loadUserProfileByPhone = async (phoneToLoad) => {
     try {
-      console.log('DashboardScreen: Loading user profile by phone:', phoneNumber);
+      const rawPhone = (phoneToLoad || phoneNumber || '').trim();
+      if (!rawPhone) return;
 
-      const usersQuery = query(
-        collection(db, 'users'),
-        where('phoneNumber', '==', phoneNumber)
-      );
-      const userSnapshot = await getDocs(usersQuery);
+      console.log('DashboardScreen: Loading user profile by phone:', rawPhone);
+      const cleanDigits = rawPhone.replace(/^\+977/, '');
+      const candidates = [rawPhone, `+977${cleanDigits}`, cleanDigits].filter(Boolean);
 
-      if (!userSnapshot.empty) {
-        const uDoc = userSnapshot.docs[0];
-        const userData = uDoc.data();
-        userData.uid = userData.uid || uDoc.id;
+      let foundUserData = null;
+      const usersRef = collection(db, 'users');
 
-        console.log('DashboardScreen: User profile found by phone:', userData);
+      for (const cand of candidates) {
+        const q = query(usersRef, where('phoneNumber', '==', cand));
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const uDoc = snap.docs[0];
+          foundUserData = uDoc.data();
+          foundUserData.uid = foundUserData.uid || uDoc.id;
+          break;
+        }
+      }
 
-        // Handle Firebase Timestamp for createdAt
-        if (userData.createdAt) {
-          if (typeof userData.createdAt.toDate === 'function') {
-            userData.createdAt = userData.createdAt.toDate().toISOString();
-          } else {
-            const existingDate = new Date(userData.createdAt);
-            if (isNaN(existingDate.getTime())) {
-              userData.createdAt = new Date().toISOString();
-            } else {
-              userData.createdAt = existingDate.toISOString();
-            }
-          }
-        } else {
-          userData.createdAt = new Date().toISOString();
+      if (foundUserData) {
+        if (foundUserData.createdAt?.toDate) {
+          foundUserData.createdAt = foundUserData.createdAt.toDate().toISOString();
+        } else if (foundUserData.createdAt) {
+          const d = new Date(foundUserData.createdAt);
+          foundUserData.createdAt = isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
         }
 
-        setUserProfile(userData);
-        setPhoneNumber(phoneNumber);
-        console.log('DashboardScreen: User profile loaded successfully by phone');
+        setUserProfile(foundUserData);
+        setUser(foundUserData);
+        setPhoneNumber(foundUserData.phoneNumber || rawPhone);
+        try {
+          await AsyncStorage.setItem('biometricUserData', JSON.stringify(foundUserData));
+          await AsyncStorage.setItem('lastLoggedInPhone', foundUserData.phoneNumber || rawPhone);
+        } catch (e) {}
+        console.log('DashboardScreen: User profile loaded successfully:', foundUserData.firstName);
       } else {
-        console.log('DashboardScreen: No user profile found for phone:', phoneNumber);
-        // Create a default profile if no profile exists
-        const defaultProfile = {
-          firstName: 'User',
-          lastName: '',
-          email: '',
-          phoneNumber: phoneNumber,
-          createdAt: new Date().toISOString(),
-          uid: 'default-uid'
-        };
-        setUserProfile(defaultProfile);
-        setPhoneNumber(phoneNumber);
+        console.log('DashboardScreen: User doc not found in Firestore for phone:', rawPhone);
+        // Fallback to locally cached data if available without wiping
+        if (!userProfile?.firstName || userProfile.firstName === 'User') {
+          try {
+            const cachedStr = await AsyncStorage.getItem('biometricUserData');
+            if (cachedStr) {
+              const cached = JSON.parse(cachedStr);
+              if (cached?.firstName) {
+                setUserProfile(cached);
+                setUser(cached);
+              }
+            }
+          } catch (e) {}
+        }
       }
     } catch (error) {
       console.error('DashboardScreen: Error loading user profile by phone:', error);
-      // Create a default profile on error
-      const defaultProfile = {
-        firstName: 'User',
-        lastName: '',
-        email: '',
-        phoneNumber: phoneNumber,
-        createdAt: new Date().toISOString(),
-        uid: 'default-uid'
-      };
-      setUserProfile(defaultProfile);
-      setPhoneNumber(phoneNumber);
     }
   };
 
@@ -2269,7 +2263,18 @@ const DashboardScreen = ({ navigation, route }) => {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={['#667eea']}
+            tintColor="#667eea"
+          />
+        }
+      >
         {/* HEADER SECTION */}
         <View style={styles.header}>
           <View style={styles.headerTop}>
@@ -2312,7 +2317,7 @@ const DashboardScreen = ({ navigation, route }) => {
                 />
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.refreshButton} onPress={loadExpenses}>
+            <TouchableOpacity style={styles.refreshButton} onPress={handleRefresh}>
               <Ionicons name="refresh-outline" size={20} color="#667eea" />
             </TouchableOpacity>
           </View>
