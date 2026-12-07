@@ -24,11 +24,12 @@ import {
   updateDoc,
   where
 } from 'firebase/firestore';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -134,6 +135,7 @@ const DashboardScreen = ({ navigation, route }) => {
   const [budgetInputText, setBudgetInputText] = useState('1000');
   const [budgetAlerts, setBudgetAlerts] = useState(true);
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+  const analyticsScrollRef = useRef(null);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [showSmartyModal, setShowSmartyModal] = useState(false);
 
@@ -3464,34 +3466,64 @@ const DashboardScreen = ({ navigation, route }) => {
         presentationStyle="pageSheet"
         onRequestClose={() => setShowAnalyticsModal(false)}
       >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Financial Analytics</Text>
-            <TouchableOpacity onPress={() => setShowAnalyticsModal(false)}>
-              <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
-            </TouchableOpacity>
-          </View>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
+        >
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Financial Analytics</Text>
+              <TouchableOpacity onPress={() => setShowAnalyticsModal(false)}>
+                <Ionicons name="close" size={24} color={isDark ? "#E2E8F0" : "#64748B"} />
+              </TouchableOpacity>
+            </View>
 
-          <ScrollView style={styles.modalContent}>
+            <ScrollView
+              ref={analyticsScrollRef}
+              style={styles.modalContent}
+              contentContainerStyle={{ paddingBottom: 40 }}
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets={true}
+            >
             {analyticsData ? (
               <>
                 {/* Summary Cards */}
                 <View style={styles.analyticsSummary}>
                   <View style={styles.analyticsCard}>
-                    <Text style={styles.analyticsLabel}>Total Income</Text>
-                    <Text style={styles.analyticsValuePositive}>Rs.{analyticsData.totalIncome.toFixed(2)}</Text>
+                    <Text style={styles.analyticsLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Total Income</Text>
+                    <Text
+                      style={[styles.analyticsValue, styles.analyticsValuePositive]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.6}
+                    >
+                      Rs.{analyticsData.totalIncome.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </Text>
                   </View>
                   <View style={styles.analyticsCard}>
-                    <Text style={styles.analyticsLabel}>Total Expenses</Text>
-                    <Text style={styles.analyticsValueNegative}>Rs.{analyticsData.totalSpent.toFixed(2)}</Text>
+                    <Text style={styles.analyticsLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Total Expenses</Text>
+                    <Text
+                      style={[styles.analyticsValue, styles.analyticsValueNegative]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.6}
+                    >
+                      Rs.{analyticsData.totalSpent.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </Text>
                   </View>
                   <View style={styles.analyticsCard}>
-                    <Text style={styles.analyticsLabel}>Net Balance</Text>
-                    <Text style={[
-                      styles.analyticsValue,
-                      analyticsData.netBalance >= 0 ? styles.analyticsValuePositive : styles.analyticsValueNegative
-                    ]}>
-                      Rs.{analyticsData.netBalance.toFixed(2)}
+                    <Text style={styles.analyticsLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Net Balance</Text>
+                    <Text
+                      style={[
+                        styles.analyticsValue,
+                        analyticsData.netBalance >= 0 ? styles.analyticsValuePositive : styles.analyticsValueNegative
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.6}
+                    >
+                      Rs.{analyticsData.netBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </Text>
                   </View>
                 </View>
@@ -3667,6 +3699,11 @@ const DashboardScreen = ({ navigation, route }) => {
                     <TextInput
                       style={styles.budgetInput}
                       value={budgetInputText}
+                      onFocus={() => {
+                        setTimeout(() => {
+                          analyticsScrollRef.current?.scrollToEnd({ animated: true });
+                        }, 150);
+                      }}
                       onChangeText={(text) => {
                         setBudgetInputText(text);
                         const clean = text.replace(/[^0-9.]/g, '');
@@ -3704,8 +3741,9 @@ const DashboardScreen = ({ navigation, route }) => {
                 <Text style={styles.noAnalyticsSubtext}>Start adding transactions to see your financial insights</Text>
               </View>
             )}
-          </ScrollView>
-        </View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* SEND MONEY MODAL */}
@@ -5371,14 +5409,17 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 20,
-    gap: 12,
+    gap: 8,
   },
   analyticsCard: {
     flex: 1,
+    minWidth: 0,
     backgroundColor: colors.card,
     borderRadius: 12,
-    padding: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -5386,14 +5427,16 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     elevation: 3,
   },
   analyticsLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: colors.textSecondary,
     marginBottom: 4,
     textAlign: 'center',
   },
   analyticsValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
+    textAlign: 'center',
+    width: '100%',
   },
   analyticsValuePositive: {
     color: '#10B981',
