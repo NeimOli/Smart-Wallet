@@ -2435,7 +2435,7 @@ const DashboardScreen = ({ navigation, route }) => {
                         styles.transactionAmount,
                         isIncome ? styles.incomeAmount : styles.expenseAmount
                       ]}>
-                        {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(expense.amount || 0)).toFixed(2)}
+                        {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(expense.amount || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </Text>
                       <Text style={[styles.transactionTypeTag, isIncome ? styles.incomeTag : styles.expenseTag]}>
                         {isIncome ? 'Income' : 'Expense'}

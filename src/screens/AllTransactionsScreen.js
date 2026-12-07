@@ -317,8 +317,13 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                 <Text style={styles.summaryLabel} numberOfLines={1}>{t('totalIncome')}</Text>
                 <Ionicons name="chevron-forward" size={10} color="#10B981" />
               </View>
-              <Text style={[styles.summaryValue, styles.summaryValuePositive]}>
-                +Rs.{getTotalByType('income').toFixed(2)}
+              <Text
+                style={[styles.summaryValue, styles.summaryValuePositive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+              >
+                +Rs.{getTotalByType('income').toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </Text>
             </TouchableOpacity>
 
@@ -335,8 +340,13 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                 <Text style={styles.summaryLabel} numberOfLines={1}>Expenses</Text>
                 <Ionicons name="chevron-forward" size={10} color="#EF4444" />
               </View>
-              <Text style={[styles.summaryValue, styles.summaryValueNegative]}>
-                -Rs.{getTotalByType('expense').toFixed(2)}
+              <Text
+                style={[styles.summaryValue, styles.summaryValueNegative]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+              >
+                -Rs.{getTotalByType('expense').toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </Text>
             </TouchableOpacity>
 
@@ -351,13 +361,18 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                 }]} />
                 <Text style={styles.summaryLabel} numberOfLines={1}>{t('netBalance')}</Text>
               </View>
-              <Text style={[
-                styles.summaryValue,
-                (getTotalByType('income') - getTotalByType('expense') >= 0
-                  ? styles.summaryValueNet
-                  : styles.summaryValueNegative)
-              ]}>
-                Rs.{(getTotalByType('income') - getTotalByType('expense')).toFixed(2)}
+              <Text
+                style={[
+                  styles.summaryValue,
+                  (getTotalByType('income') - getTotalByType('expense') >= 0
+                    ? styles.summaryValueNet
+                    : styles.summaryValueNegative)
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.65}
+              >
+                Rs.{(getTotalByType('income') - getTotalByType('expense')).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </Text>
             </View>
           </View>
@@ -433,7 +448,7 @@ const AllTransactionsScreen = ({ navigation, route }) => {
                       styles.transactionAmount,
                       isIncome ? styles.incomeAmount : styles.expenseAmount
                     ]}>
-                      {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(transaction.amount || 0)).toFixed(2)}
+                      {isIncome ? '+' : '-'}Rs.{Math.abs(parseFloat(transaction.amount || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </Text>
                   );
                 })()}
@@ -544,13 +559,17 @@ const getStyles = (colors, isDark) => StyleSheet.create({
   summaryCol: {
     flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 6,
+    justifyContent: 'center',
+    paddingHorizontal: 4,
     gap: 6,
+    minWidth: 0,
   },
   summaryIconRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
+    gap: 4,
+    maxWidth: '100%',
   },
   summaryDot: {
     width: 7,
@@ -563,17 +582,20 @@ const getStyles = (colors, isDark) => StyleSheet.create({
     marginVertical: 4,
   },
   summaryLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
     color: colors.textSecondary,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     textTransform: 'uppercase',
+    flexShrink: 1,
   },
   summaryValue: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '700',
     letterSpacing: -0.3,
     color: colors.text,
+    textAlign: 'center',
+    width: '100%',
   },
   summaryValuePositive: {
     color: '#10B981',
