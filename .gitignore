@@ -4,9 +4,7 @@
 node_modules/
 .env
 .env*
-Diagrams/
-diagrams/
-diagram/
+Diagrams
 
 # Expo
 .expo/

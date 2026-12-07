@@ -2322,19 +2322,19 @@ const DashboardScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           </View>
           <Text style={styles.balanceAmount}>
-            {showBalance ? `Rs.${Math.max(0, balance).toFixed(2)}` : 'Rs. ••••••'}
+            {showBalance ? `Rs.${Math.max(0, balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Rs. ••••••'}
           </Text>
           <View style={styles.balanceStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('income')}</Text>
               <Text style={styles.statValuePositive}>
-                {showBalance ? `+Rs.${getTotalIncome().toFixed(2)}` : '+Rs. ••••'}
+                {showBalance ? `+Rs.${getTotalIncome().toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '+Rs. ••••'}
               </Text>
             </View>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('expenses')}</Text>
               <Text style={styles.statValueNegative}>
-                {showBalance ? `-Rs.${totalExpenses.toFixed(2)}` : '-Rs. ••••'}
+                {showBalance ? `-Rs.${totalExpenses.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-Rs. ••••'}
               </Text>
             </View>
           </View>
