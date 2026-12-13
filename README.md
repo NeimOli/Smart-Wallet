@@ -1,82 +1,55 @@
-# SmartWallet 💳
+# SmartWallet
 
-A modern, smart personal finance and digital wallet application built with React Native and Expo. It helps you track expenses, manage transactions, scan QR codes, generate PDF receipts, and get AI-assisted financial insights with Smarty Assistant.
-
----
-
-## ✨ Features
-
-- **Smart Dashboard**: Real-time balance, income & expense visual charts, and recent activity.
-- **Transactions & Receipts**: Detailed transaction history, categorization, and one-tap PDF receipt exports.
-- **QR Payments**: Fast QR code scanning and generation for transfers.
-- **Biometric Authentication**: Fast & secure Face ID / Fingerprint login.
-- **Smarty AI Assistant**: Built-in chat assistant for financial queries and quick expense tracking tips.
-- **Multi-language & Themes**: Light/Dark mode support and multilingual localization.
+A cross-platform personal finance and micro-expense tracking mobile application built with React Native and Expo.
 
 ---
 
-## 🛠️ Tech Stack
-
-- **Framework**: React Native (Expo SDK 58)
-- **Backend / Database**: Firebase (Auth, Firestore, Cloud Messaging)
-- **Navigation**: React Navigation (Native Stack & Bottom Tabs)
-- **Styling & UI**: Expo Vector Icons, Linear Gradient, Lucide/SF Symbols
-
----
-
-## 🚀 Getting Started
+## How to Run This Project (After Unzipping)
 
 ### 1. Prerequisites
-- Node.js (v18 or newer)
-- Expo Go app on your phone (iOS / Android) or an emulator
+- **Node.js** (v18 or newer) — includes `npm`
+- **Expo Go** app on Android/iOS (or an Android Emulator / Web browser)
 
-### 2. Installation
-Clone the repository and install dependencies:
+### 2. Extract and Open the Folder
+Unzip the submitted archive and open a terminal inside the extracted `SmartWallet` folder:
 
 ```bash
-git clone https://github.com/your-username/SmartWallet.git
 cd SmartWallet
+```
+
+### 3. Install Dependencies
+```bash
 npm install
 ```
 
-### 3. Environment Setup
-Create a `.env` file in the root directory and add your required keys:
-
-```env
-# Example environment variables
-EXPO_PUBLIC_FIREBASE_API_KEY=your_api_key
-EXPO_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-```
-
-### 4. Run the App
-Start the Expo development server:
-
+### 4. Start the Application
 ```bash
 npx expo start
 ```
 
-- Scan the QR code using the **Expo Go** app on Android or the **Camera** app on iOS.
-- Press `a` for Android emulator or `w` for Web.
+Once the Expo server starts:
+- Press **`w`** to open directly in your PC web browser.
+- Press **`a`** to launch in an Android Emulator (if Android Studio is installed).
+- Scan the terminal QR code with **Expo Go** on Android or the **Camera** app on iOS to run on a physical device.
+
+*(Firebase is already pre-configured in `src/firebase/config.js`, so no extra environment setup is required to run the app.)*
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
-├── assets/          # Images, icons, and splash screens
+├── assets/          # App icons, images, and splash screens
 ├── src/
-│   ├── components/  # Reusable UI components & AI chat modal
-│   ├── contexts/    # Global context providers (Theme, etc.)
-│   ├── firebase/    # Firebase config & push notification service
-│   ├── navigation/  # App navigation setup (Tabs, Stacks)
-│   ├── screens/     # Application screens (Dashboard, Auth, History)
-│   ├── services/    # AI chat service & external APIs
-│   └── utils/       # Helpers, PDF generator, and translations
-├── App.js           # App entry point
-└── app.json         # Expo configuration
+│   ├── components/  # Reusable UI components & Smarty AI chat modal
+│   ├── contexts/    # Theme provider (Light/Dark mode)
+│   ├── firebase/    # Pre-configured Firebase Auth, Firestore & messaging
+│   ├── hooks/       # Localization hook
+│   ├── navigation/  # Stack & tab navigation
+│   ├── screens/     # Dashboard, Auth, All Transactions, Transaction Details
+│   ├── services/    # Smarty AI service
+│   └── utils/       # PDF receipts, notifications, translations
+├── App.js           # Application entry point
+├── app.json         # Expo configuration
+└── package.json     # Dependencies and scripts
 ```
-
----
-
-## 📄 License
-This project is private and intended for personal/portfolio use.
